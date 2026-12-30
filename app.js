@@ -32,13 +32,23 @@
     { k: "rvol", lb: "RVOL 1.5배↑" },
     { k: "vcp", lb: "VCP 압축" },
     { k: "cool", lb: "과열 제외" },
-    { k: "wk", lb: "주봉 일치(3~4)" }
+    { k: "wk", lb: "주봉 일치(3~4)" },
+    { k: "bb", lb: "BB 스퀴즈", v6: true },
+    { k: "div", lb: "상승 다이버전스", v6: true },
+    { k: "obv", lb: "OBV 매집", v6: true },
+    { k: "pat", lb: "W/컵 패턴", v6: true }
+  ];
+  var V6_DEFS = [
+    { k: "bb_squeeze", lb: "BB 스퀴즈", sub: "John Carter · BB(20,2σ) 폭 4σ÷중심이 직전 120거래일 15분위 이하" },
+    { k: "bull_div", lb: "상승 다이버전스", sub: "확정 피벗 저점 2개(10~60거래봉) — 가격 더 낮은 저점에서 RSI(14) 또는 MACD(12,26) 더 높은 저점" },
+    { k: "obv_acc", lb: "OBV 매집", sub: "OBV 20일 정규화 기울기 ≥ 0.02·평균거래량/일 + 주가 횡보/약세(≤ +0.10%/일), 또는 OBV 20일 고점권 + 주가 20일 저점권" },
+    { k: "chart_pat", lb: "W / 컵 패턴", sub: "피벗 기반 W 이중바닥(넥라인 −3%..+4%) · 컵앤핸들 프록시(깊이 10~38%, 손잡이 ≤12%)" }
   ];
 
   var S = {
     meta: null, stocks: [], held: {}, partial: false, total: null,
     tab: "imminent", exclHeld: true, master: true, near: false, side: null, q: "",
-    ex: { s2: false, rvol: false, vcp: false, cool: false, wk: false },
+    ex: { s2: false, rvol: false, vcp: false, cool: false, wk: false, bb: false, div: false, obv: false, pat: false },
     bt: null, btLoading: false,
     cur: null, detail: null, detailT: null
   };
@@ -168,7 +178,7 @@
     $("filters").innerHTML = chips;
     if ($("filtersEx")) {
       $("filtersEx").innerHTML = EX_FILTERS.map(function (x) {
-        return '<button class="chip ex' + (S.ex[x.k] ? " on" : "") + '" data-ex="' + x.k + '">' + x.lb + '</button>';
+        return '<button class="chip ex' + (S.ex[x.k] ? " on" : "") + (x.v6 ? " v6" : "") + '" data-ex="' + x.k + '">' + x.lb + '</button>';
       }).join("");
     }
   }
@@ -193,6 +203,10 @@
       if (S.ex.vcp && r.vcp !== 1) return false;
       if (S.ex.cool && r.overheat === 1) return false;
       if (S.ex.wk && !(r.wk_bull != null && r.wk_bull >= 3)) return false;
+      if (S.ex.bb && r.bb_squeeze !== 1) return false;
+      if (S.ex.div && r.bull_div !== 1) return false;
+      if (S.ex.obv && r.obv_acc !== 1) return false;
+      if (S.ex.pat && !r.chart_pat) return false;
       if (q && r.t.indexOf(q) !== 0 && r.n.toUpperCase().indexOf(q) === -1) return false;
       return true;
     });
@@ -222,6 +236,54 @@
     var v = Number(rr);
     return "1:" + (v >= 10 ? v.toFixed(0) : v.toFixed(1));
   }
+  /* ───────── 🧪 v6 거장 기법 4종 (BB 스퀴즈 · 상승 다이버전스 · OBV 매집 · W/컵 패턴) ───────── */
+  function divLabel(dt) {
+    if (dt === "BOTH") return "RSI(14)+MACD(12,26)";
+    if (dt === "RSI") return "RSI(14)";
+    if (dt === "MACD") return "MACD(12,26)";
+    return "RSI·MACD";
+  }
+  function divShort(dt) {
+    if (dt === "BOTH") return "다이버 RSI+MACD";
+    if (dt === "MACD") return "다이버 MACD";
+    return "다이버 RSI";
+  }
+  function v6Promoted() { return (S.meta && S.meta.v6_promotion && S.meta.v6_promotion.promoted) || []; }
+  function v6On(r, k) {
+    if (k === "bb_squeeze") return r.bb_squeeze === 1;
+    if (k === "bull_div") return r.bull_div === 1;
+    if (k === "obv_acc") return r.obv_acc === 1;
+    return !!r.chart_pat;
+  }
+  function v6Val(r, k) {
+    if (k === "bb_squeeze") return r.bb_pctile != null ? ("폭 백분위 " + r.bb_pctile + "% (15 이하 = 스퀴즈)") : "폭 백분위 —";
+    if (k === "bull_div") return r.bull_div === 1 ? ("감지 · " + divLabel(r.div_type)) : "없음";
+    if (k === "obv_acc") return (r.obv_trend != null ? ("기울기 " + (r.obv_trend >= 0 ? "+" : "") + r.obv_trend + " 배/일") : "기울기 —") + (r.obv_pos != null ? (" · 20일 위치 " + Math.round(r.obv_pos) + "%") : "");
+    if (r.chart_pat === "W") return "W 이중바닥";
+    if (r.chart_pat === "CUP") return "컵앤핸들";
+    return "없음";
+  }
+  function v6BoxHTML(r) {
+    var prom = v6Promoted();
+    var h = '<div class="v6-box"><div class="v6-grid">';
+    V6_DEFS.forEach(function (d) {
+      var on = v6On(r, d.k), isProm = prom.indexOf(d.k) !== -1;
+      h += '<div class="v6i' + (on ? ' on' : '') + '">' +
+        '<div class="v6-top"><span class="v6-nm">' + d.lb + '</span>' +
+        '<span class="v6-st' + (on ? ' on' : '') + '">' + (on ? '감지' : '없음') + '</span>' +
+        (isProm ? '<span class="v6-pr" title="백테스트 승격 — 종합 점수 가점">승격</span>' : '<span class="v6-info">표시만</span>') +
+        '</div>' +
+        '<div class="v6-val">' + esc(v6Val(r, d.k)) + '</div>' +
+        '<div class="v6-sub">' + esc(d.sub) + '</div>' +
+        '</div>';
+    });
+    h += '</div>';
+    var pr = (S.meta && S.meta.v6_promotion) || {};
+    h += '<div class="v6-note">백테스트 승격 규칙: ' + esc(pr.rule || '20일 승률 우위 ≥ +1.0%p & n ≥ 200') + ' → ' +
+      (prom.length ? ('승격 ' + prom.map(function (x) { var d = V6_DEFS.filter(function (y) { return y.k === x; })[0]; return d ? d.lb : x; }).join(' · ') + ' (감지 시 종합 점수 +' + (pr.bonus_pts || 2) + '점)') : '승격 신호 없음 — 4종 모두 정보 표시만') + '</div>';
+    h += '</div>';
+    return h;
+  }
   function expertBadges(r) {
     var out = [];
     if (r.stage) out.push('<span class="xb stg' + r.stage + '" title="Weinstein Stage ' + r.stage + ' · ' + esc(STAGES[r.stage].lb) + '">S' + r.stage + '</span>');
@@ -230,6 +292,11 @@
     if (r.vcp === 1) out.push('<span class="xb vcp" title="VCP 압축 — 최근 10일 변동폭 < 직전 30일×0.50 · 10일 폭 < 8% · 거래량 15% 이상 감소">VCP</span>');
     if (r.wk_bull != null) out.push('<span class="xb' + (r.wk_bull >= 3 ? " wk" : (r.wk_bull <= 1 ? " dim" : "")) + '" title="주봉(W-FRI) 4박자 중 강세 개수 (3~4 = 큰 파도 상승)">주봉 ' + r.wk_bull + '/4</span>');
     if (r.rr != null) out.push('<span class="xb' + (r.rr >= 2 ? " rr" : "") + '" title="손익비 R:R = (목표−현재) ÷ (현재−손절)">R:R ' + fmtRR(r.rr) + '</span>');
+    if (r.bb_squeeze === 1) out.push('<span class="xb v6bb" title="v6 BB 스퀴즈 (John Carter) — 20일 볼린저 밴드 폭이 직전 120거래일의 ' + (r.bb_pctile != null ? r.bb_pctile + '%분위' : '15분위 이하') + ' — 변동성 수축, 확대 준비">BB 스퀴즈' + (r.bb_pctile != null ? ' ' + Math.round(r.bb_pctile) + '%' : '') + '</span>');
+    if (r.bull_div === 1) out.push('<span class="xb v6div" title="v6 상승 다이버전스 — 확정 피벗 저점 비교: 가격은 더 낮은(또는 +0.5% 이내) 저점인데 ' + esc(divLabel(r.div_type)) + '는 더 높은 저점">' + esc(divShort(r.div_type)) + '</span>');
+    if (r.obv_acc === 1) out.push('<span class="xb v6obv" title="v6 OBV 매집 — OBV 20일 기울기 ' + (r.obv_trend != null ? (r.obv_trend >= 0 ? '+' : '') + r.obv_trend : '—') + ' 배/일 · 20일 위치 ' + (r.obv_pos != null ? Math.round(r.obv_pos) + '%' : '—') + ' — 기관 매집 신호">OBV 매집</span>');
+    if (r.chart_pat) out.push('<span class="xb v6pat" title="v6 ' + (r.chart_pat === 'W' ? 'W 이중바닥 — 확정 피벗 저점 2개(간격 15~60봉, ±3.5%) · 넥라인 고점 ≥ 저점×1.05 · 종가 넥라인 −3%..+4%' : '컵앤핸들 프록시 — 원형 바닥 30~120봉 · 좌우 림 ±5% · 깊이 10~38% · 손잡이 5~20봉 되돌림 ≤12%') + '">' + (r.chart_pat === 'W' ? 'W 바닥' : '컵앤핸들') + '</span>');
+    if (r.v6_pts != null && r.v6_pts > 0) out.push('<span class="xb v6pt" title="백테스트 검증 승격 신호 통과 — 종합 점수 가산">🧪 v6 +' + r.v6_pts + '</span>');
     if (r.overheat === 1) out.push('<span class="xb warn" title="Sto %K ≥ 80 또는 RSI ≥ 70 — 추격 매수 주의">⚠️ 과열</span>');
     if (r.ad && r.ad[0] != null && r.ad[0] < 15) out.push('<span class="xb warn" title="ADX ' + r.ad[0] + ' < 15 — 추세 없는 횡보">⚠️ 횡보(ADX<15)</span>');
     if (r.earn_days != null && r.earn_days <= 7) out.push('<span class="xb warn" title="다음 실적까지 ' + r.earn_days + '일 — 실적 발표 전 변동성 주의">⚠️ 실적 D-' + r.earn_days + '</span>');
@@ -421,6 +488,15 @@
       earn_days: r.earn_days != null ? r.earn_days : null,
       atr14: r.atr14 != null ? r.atr14 : null,
       pct_52h: r.pct_52h != null ? r.pct_52h : null,
+      bb_squeeze: r.bb_squeeze != null ? r.bb_squeeze : null,
+      bb_pctile: r.bb_pctile != null ? r.bb_pctile : null,
+      bull_div: r.bull_div != null ? r.bull_div : null,
+      div_type: r.div_type || "",
+      obv_acc: r.obv_acc != null ? r.obv_acc : null,
+      obv_trend: r.obv_trend != null ? r.obv_trend : null,
+      obv_pos: r.obv_pos != null ? r.obv_pos : null,
+      chart_pat: r.chart_pat || "",
+      v6_pts: r.v6_pts != null ? r.v6_pts : 0,
       imminent_count: r.im || 0, crossed_count: r.cr || 0,
       ma150d: r.m ? r.m[0] : null, ma300d: r.m ? r.m[1] : null, ma150w: r.m ? r.m[2] : null, ma300w: r.m ? r.m[3] : null,
       selected_at_kst: kstNow()
@@ -498,6 +574,13 @@
     if (b.insights && b.insights.length) {
       html += '<ul class="bt-ins">' + b.insights.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join("") + '</ul>';
     }
+    if (b.v6 && b.v6.signals && b.v6.signals.length) {
+      html += '<div class="bt-v6-head">v6 승격 심사 — 20일 승률 우위(신호−보완집합) ≥ +1.0%p & n ≥ 200 만 승격(종합 점수 가점)</div><div class="bt-v6">';
+      b.v6.signals.forEach(function (p) {
+        html += '<span class="bt-v6i' + (p.promoted ? ' pr' : '') + '">' + esc(p.label) + ' <b>' + (p.edge20 > 0 ? '+' : '') + Number(p.edge20).toFixed(1) + '%p</b> · ' + (p.promoted ? '승격' : '표시만') + '</span>';
+      });
+      html += '</div>';
+    }
     html += '<table class="bt-t"><thead><tr><th class="c-lb">조건</th><th class="c-n">표본</th><th>5일</th><th>10일</th><th>20일</th><th class="c-d">20일<br>MDD</th></tr></thead><tbody>';
     var lastGrp = null;
     b.rows.forEach(function (row) {
@@ -533,10 +616,11 @@
       '<button class="close-x" id="closeBtn" aria-label="닫기">✕</button></div>' +
       '<div class="sheet-sub"><span class="pill gold">보물 점수 <b>' + r.sc + '</b></span><span class="pill">4박자 <b>' + beatCount(r) + '/4</b> (직전 ' + r.im + ' · 돌파 ' + r.cr + ')</span><span class="pill">기준 <b>' + esc(S.meta.data_date) + '</b></span></div>' +
       '<div class="sect"><div class="sect-h"><h2>🛡️ 초보 방어 체크</h2><span>손절 · 목표 · 손익비</span></div>' + riskBoxHTML(r) + '</div>' +
+      '<div class="sect"><div class="sect-h"><h2>🧪 v6 거장 기법 4종</h2><span>BB · 다이버전스 · OBV · 패턴</span></div>' + v6BoxHTML(r) + '</div>' +
       '<div class="sect"><div class="sect-h"><h2>4박자 크로스 게이지</h2><span>0 = 크로스 지점 · − 시그널 아래</span></div>' + cmapLegend() + '<div class="ma-grid">' + indHtml + '</div></div>' +
       '<div class="sect"><div class="sect-h"><h2>150·300 이평선 근접 게이지</h2><span>0 = 터치 · 1칸=1%</span></div><div class="ma-grid" id="maGridBig">' + maHtml + '</div><div id="maTable"></div></div>' +
       '<div class="sect"><div class="sect-h"><h2>삼성증권 4박자 차트</h2><span>최근 70봉 · ▲ 골든 / ▼ 데드</span></div><div id="charts"><div class="loading">차트 불러오는 중…</div></div></div>' +
-      '<div class="sect"><details class="bt-box" id="btBox"><summary><span class="bt-sum-t">🧪 백테스트 성적표</span><span class="bt-sum-s">전문가 필터 5종 실제 승률 · 탭해서 펼치기</span></summary><div id="btBody" class="bt-body"><div class="loading-s">불러오는 중…</div></div></details></div>' +
+      '<div class="sect"><details class="bt-box" id="btBox"><summary><span class="bt-sum-t">🧪 백테스트 성적표</span><span class="bt-sum-s">전문가 필터 5종 + v6 4종 실제 승률 · 탭해서 펼치기</span></summary><div id="btBody" class="bt-body"><div class="loading-s">불러오는 중…</div></div></details></div>' +
       '<p class="detail-note">지표 공식은 삼성증권 MPOP 화면 실측값(2026-12-30 AAPL: ADX 23.12 · MACD −1.34 · RSI 38.11 · Sto %K 73.11)으로 역검증해 소수 둘째 자리까지 일치합니다. 투자 조언이 아닌 참고용 스크리닝입니다.</p>';
     var cb = $("closeBtn"); if (cb) cb.onclick = closeModal;
     if ($("modalFoot")) $("sheet").classList.add("has-foot");

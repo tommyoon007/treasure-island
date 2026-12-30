@@ -198,6 +198,377 @@ def weekly_bull_count(df: pd.DataFrame):
         return None
 
 
+# ───────────────────────────── v6 거장 기법 4종 (공용 — backtest.py 와 공유) ─────────────────────────────
+# 1) bb_squeeze  — John Carter Bollinger Band Squeeze
+# 2) bull_div    — RSI(14) 커틀러 / MACD(12,26) 상승 다이버전스 (확정 피벗 저점만 — 미래 누출 없음)
+# 3) obv_acc     — OBV 기관 매집 (20일 정규화 기울기 vs 주가)
+# 4) chart_pat   — 피벗 기반 W(이중바닥) 또는 컵앤핸들 프록시
+V6_BB_N = 20            # 볼린저 밴드 기간
+V6_BB_K = 2.0           # ±2σ
+V6_BB_WIN = 120         # 밴드 폭 백분위 창(직전 120거래일)
+V6_BB_PCTILE = 15.0     # 폭 ≤ 15분위 → 스퀴즈
+V6_DIV_K = 2            # 스윙 저점 좌우 확인 봉 수 — p 봉 피벗은 p+K 봉부터 확정(누출 없음)
+V6_DIV_LOOK = 60        # 피벗 탐색 창: 최근 60거래봉
+V6_DIV_MIN_AGE = 10     # 최근 10거래봉 안쪽 피벗은 아직 쓰지 않음(탐색 창 10~60거래봉)
+V6_DIV_SEP_MIN = 5      # 두 피벗 저점 사이 최소 간격(봉)
+V6_DIV_LOW_TOL = 0.005  # 이중바닥 허용 +0.5%
+V6_DIV_TYPE_TXT = {0: "", 1: "RSI", 2: "MACD", 3: "BOTH"}
+V6_OBV_N = 20
+V6_OBV_SLOPE_MIN = 0.02   # OBV 20일 기울기 ≥ 0.02 × 평균거래량/일
+V6_OBV_PRICE_MAX = 0.10   # 주가 20일 기울기 ≤ +0.10%/일 (횡보·약세)
+V6_W_SEP_MIN, V6_W_SEP_MAX = 15, 60   # W 두 저점 간격(봉)
+V6_W_LOW_TOL = 0.035                  # 두 저점 ±3.5%
+V6_W_PEAK_MIN = 0.05                  # 중간 고점 ≥ 저점 × 1.05
+V6_W_NECK_LO, V6_W_NECK_HI = -0.03, 0.04   # 현재가 ∈ 넥라인 −3%..+4%
+V6_W_MAX_AGE = 45                     # 두 번째 저점 확정 후 45봉 이내
+V6_CUP_W = (30, 45, 60, 80, 100, 120)  # 컵 바닥 창(봉)
+V6_CUP_H = (5, 8, 12, 16, 20)          # 손잡이 창(봉)
+V6_CUP_RIM_ZONE = 5                    # 왼·오른쪽 림 = 각 5봉 최고가
+V6_CUP_RIM_TOL = 0.05                  # 좌우 림 ±5%
+V6_CUP_DEPTH = (0.10, 0.38)            # 컵 깊이 10~38%
+V6_CUP_HANDLE_MAX = 0.12               # 손잡이 되돌림 ≤ 12%
+V6_CUP_LOW_POS = (0.30, 0.70)          # 컵 최저점이 바닥 창의 가운데(30~70%)에 — 둥근 바닥
+V6_CUP_RIM_TOP = 0.97                  # 림 ≥ 바닥 창 최고가×0.97 (림이 컵의 꼭대기)
+V6_CUP_NEAR_LO, V6_CUP_NEAR_HI = 0.95, 1.05   # 종가 ∈ 림 −5%..+5% (돌파 임박)
+V6_CUP_HI_MAX = 1.03                   # 손잡이 최고가 ≤ 림×1.03 (아직 돌파 전)
+V6_CUP_HANDLE_UPPER = 0.50             # 손잡이 최저가 ≥ 림 − 깊이×0.5 (손잡이는 컵 상단부)
+V6_CUP_U_SHAPE = (0.55, 0.45)          # 바닥 앞·뒤 1/5 종가평균 ≥ 저점+깊이×0.55, 가운데 1/5 ≤ 저점+깊이×0.45
+V6_BONUS_PTS = 2.0                     # 백테스트 승격 신호 1개당 종합 점수 가점
+V6_SIGNALS = [
+    ("bb_squeeze", "BB 스퀴즈"),
+    ("bull_div", "상승 다이버전스"),
+    ("obv_acc", "OBV 매집"),
+    ("chart_pat", "W/컵 패턴"),
+]
+PROMOTION_RULE = {"min_edge_pp": 1.0, "min_n": 200}
+
+
+def _v6_roll(a, w, fn):
+    """끝-포함 rolling (i 기준 직전 w봉) — 앞부분은 NaN."""
+    a = np.asarray(a, dtype=float)
+    out = np.full(len(a), np.nan)
+    if len(a) >= w:
+        sw = np.lib.stride_tricks.sliding_window_view(a, w)
+        out[w - 1:] = fn(sw, axis=-1)
+    return out
+
+
+def _v6_shift(a, k):
+    """a[t-k] (k봉 지연) — 앞 k개는 NaN."""
+    a = np.asarray(a, dtype=float)
+    out = np.full(len(a), np.nan)
+    if k <= 0:
+        return a.copy()
+    if len(a) > k:
+        out[k:] = a[:-k]
+    return out
+
+
+def pivot_low_flags(low, k=V6_DIV_K):
+    """스윙 저점: Low[i] < Low[i−1..i−k] 그리고 Low[i] ≤ Low[i+1..i+k].
+    i 봉의 피벗은 i+k 봉이 끝나야 확정 — 함수는 전 봉에 대한 확정 가능 여부만 표시한다."""
+    l = np.asarray(low, dtype=float)
+    n = len(l)
+    piv = np.zeros(n, dtype=bool)
+    if n < 2 * k + 1:
+        return piv
+    left = np.ones(n, dtype=bool)
+    right = np.ones(n, dtype=bool)
+    for j in range(1, k + 1):
+        left[j:] &= l[j:] < l[:-j]
+        right[:-j] &= l[:-j] <= l[j:]
+    piv = np.isfinite(l) & left & right
+    piv[:k] = False
+    piv[n - k:] = False
+    return piv
+
+
+def bb_series(df) -> dict:
+    """John Carter Bollinger Band Squeeze — 20일 BB 폭 (upper−lower)/mid = 4σ/mid.
+    직전 120거래일(당일 포함) 폭 백분위 ≤ 15 → squeeze."""
+    c = df["Close"].astype(float).to_numpy(dtype=float)
+    n = len(c)
+    s = pd.Series(c)
+    mid = s.rolling(V6_BB_N).mean().to_numpy(dtype=float)
+    sd = s.rolling(V6_BB_N).std(ddof=0).to_numpy(dtype=float)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        width = np.where(mid > 0, (2.0 * V6_BB_K * sd) / mid, np.nan)
+    pctile = np.full(n, np.nan)
+    if n >= V6_BB_WIN:
+        sw = np.lib.stride_tricks.sliding_window_view(width, V6_BB_WIN)
+        cur = sw[:, -1]
+        ok = np.isfinite(sw).all(axis=1) & np.isfinite(cur)
+        cnt = (sw <= cur[:, None]).sum(axis=1)
+        pctile[V6_BB_WIN - 1:] = np.where(ok, cnt / float(V6_BB_WIN) * 100.0, np.nan)
+    squeeze = np.isfinite(pctile) & (pctile <= V6_BB_PCTILE)
+    return {"width": width, "pctile": pctile, "squeeze": squeeze}
+
+
+def bull_div_series(df, ind=None) -> np.ndarray:
+    """상승 다이버전스 코드(0 없음 · 1 RSI · 2 MACD · 3 BOTH).
+    최근 10~60거래봉의 '확정된' 스윙 저점만 사용: p1(최근) Low ≤ p0 × 1.005 (동일 저점 +0.5% 이내 허용)이면서
+    RSI[p1] > RSI[p0] 또는 MACD[p1] > MACD[p0]. 피벗은 p+K 봉에만 확정되므로 t 시점에 p ≤ t−10 인 것만 쓴다(누출 없음)."""
+    if ind is None:
+        ind = calc_indicators(df)
+    low = df["Low"].astype(float).to_numpy(dtype=float)
+    rsi = ind["rsi"].to_numpy(dtype=float)
+    macd = ind["macd"].to_numpy(dtype=float)
+    n = len(low)
+    code = np.zeros(n, dtype=np.int8)
+    if n < V6_DIV_LOOK + V6_DIV_K + 2:
+        return code
+    piv = np.flatnonzero(pivot_low_flags(low, V6_DIV_K))
+    if len(piv) < 2:
+        return code
+    t = np.arange(n)
+    hi = np.searchsorted(piv, t - V6_DIV_MIN_AGE, side="right")   # piv ≤ t−10 개수
+    lo = np.searchsorted(piv, t - V6_DIV_LOOK, side="left")       # piv < t−60 개수
+    has1 = (hi - lo) >= 1
+    idx1 = np.clip(hi - 1, 0, len(piv) - 1)
+    p1 = np.where(has1, piv[idx1], 0)
+    j0 = np.searchsorted(piv, p1 - V6_DIV_SEP_MIN, side="right") - 1   # piv ≤ p1−5
+    ok0 = has1 & (j0 >= 0)
+    p0 = np.where(ok0, piv[np.clip(j0, 0, len(piv) - 1)], 0)
+    ok = ok0 & (p0 >= t - V6_DIV_LOOK) & (p1 - p0 >= V6_DIV_SEP_MIN)
+    if not ok.any():
+        return code
+    tt = np.flatnonzero(ok)
+    a, b = p1[tt], p0[tt]
+    with np.errstate(invalid="ignore"):
+        low_ok = (np.isfinite(low[a]) & np.isfinite(low[b]) & (low[b] > 0)
+                  & (low[a] <= low[b] * (1.0 + V6_DIV_LOW_TOL)))
+        rsi_ok = np.isfinite(rsi[a]) & np.isfinite(rsi[b]) & (rsi[a] > rsi[b])
+        macd_ok = np.isfinite(macd[a]) & np.isfinite(macd[b]) & (macd[a] > macd[b])
+    code[tt] = (low_ok & rsi_ok).astype(np.int8) + 2 * (low_ok & macd_ok).astype(np.int8)
+    return code
+
+
+def obv_series(df) -> dict:
+    """OBV 기관 매집 — OBV = Σ sign(ΔClose)·Volume.
+    obv_trend = 20봉 OLS 기울기 ÷ 20일 평균거래량 (평균거래량 배수/일)
+    price_slope = 20봉 OLS 기울기 ÷ 20일 평균가 × 100 (%/일)
+    obv_pos = (OBV − 20일 최소) ÷ (20일 최대 − 최소) × 100
+    obv_acc = [obv_trend ≥ 0.02 이고 price_slope ≤ +0.10%/일]  또는  [obv_pos ≥ 90 이고 주가가 20일 저점 +5% 이내 또는 20일 레인지 하위 5%]."""
+    c = df["Close"].astype(float).to_numpy(dtype=float)
+    h = df["High"].astype(float).to_numpy(dtype=float)
+    l = df["Low"].astype(float).to_numpy(dtype=float)
+    v = df["Volume"].astype(float).to_numpy(dtype=float)
+    n = len(c)
+    obv = np.zeros(n, dtype=float)
+    if n > 1:
+        d = np.diff(c)
+        sgn = np.sign(d)
+        sgn[~np.isfinite(sgn)] = 0.0
+        vol = np.where(np.isfinite(v[1:]), v[1:], 0.0)
+        obv[1:] = np.cumsum(sgn * vol)
+    trend = np.full(n, np.nan)
+    pos = np.full(n, np.nan)
+    pslope = np.full(n, np.nan)
+    acc = np.zeros(n, dtype=bool)
+    N = V6_OBV_N
+    if n >= N:
+        sw_o = np.lib.stride_tricks.sliding_window_view(obv, N)
+        sw_c = np.lib.stride_tricks.sliding_window_view(c, N)
+        sw_v = np.lib.stride_tricks.sliding_window_view(v, N)
+        sw_l = np.lib.stride_tricks.sliding_window_view(l, N)
+        sw_h = np.lib.stride_tricks.sliding_window_view(h, N)
+        x = np.arange(N, dtype=float) - (N - 1) / 2.0
+        den = float((x * x).sum())
+        so = (sw_o @ x) / den
+        sc = (sw_c @ x) / den
+        av = sw_v.mean(axis=1)
+        ac = sw_c.mean(axis=1)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            trend[N - 1:] = np.where(av > 0, so / av, np.nan)
+            pslope[N - 1:] = np.where(ac > 0, sc / np.where(ac > 0, ac, 1.0) * 100.0, np.nan)
+        mn_o, mx_o = sw_o.min(axis=1), sw_o.max(axis=1)
+        rng_o = mx_o - mn_o
+        pos[N - 1:] = np.where(rng_o > 0, (sw_o[:, -1] - mn_o) / np.where(rng_o > 0, rng_o, 1.0) * 100.0, 50.0)
+        lo20, hi20 = sw_l.min(axis=1), sw_h.max(axis=1)
+        rng_p = hi20 - lo20
+        ppos = np.where(rng_p > 0, (sw_c[:, -1] - lo20) / np.where(rng_p > 0, rng_p, 1.0) * 100.0, 50.0)
+        tr, ps, po, cc, lp = trend[N - 1:], pslope[N - 1:], pos[N - 1:], sw_c[:, -1], lo20
+        with np.errstate(invalid="ignore"):
+            cond_a = np.isfinite(tr) & np.isfinite(ps) & (tr >= V6_OBV_SLOPE_MIN) & (ps <= V6_OBV_PRICE_MAX)
+            cond_b = (po >= 90.0) & ((cc <= lp * 1.05) | (ppos <= 5.0))
+        acc[N - 1:] = cond_a | cond_b
+    return {"obv": obv, "trend": trend, "pos": pos, "price_slope": pslope, "acc": acc}
+
+
+def chart_pat_series(df) -> dict:
+    """객관적 피벗 기반 W(이중바닥) / CUP(컵앤핸들 프록시) 불리언 배열.
+    W  : 확정 피벗 저점 2개(간격 15~60봉, 저점 차 ±3.5%), 사이 고점(넥라인) ≥ 두 저점 중 높은 쪽 × 1.05,
+         현재 종가가 넥라인 −3%..+4%, 두 번째 저점은 최근 45봉 이내 확정.
+    CUP: 손잡이 5~20봉(최고가 대비 되돌림 ≤12%, 컵 상단부), 바닥 창 30~120봉, 좌·우 림(각 5봉 최고가) 차 ±5% 및 림이 바닥 최고가의 97% 이상,
+         깊이 10~38%, 바닥 최저점이 창의 가운데 30~70%, U자(앞·뒤 1/5 종가평균 ≥ 저점+깊이×0.55 · 가운데 1/5 ≤ 저점+깊이×0.45),
+         종가가 림의 95~105%."""
+    hi = df["High"].astype(float).to_numpy(dtype=float)
+    lo = df["Low"].astype(float).to_numpy(dtype=float)
+    c = df["Close"].astype(float).to_numpy(dtype=float)
+    n = len(c)
+    w_pat = np.zeros(n, dtype=bool)
+    cup = np.zeros(n, dtype=bool)
+    if n < 40:
+        return {"w": w_pat, "cup": cup}
+
+    # ── W 이중바닥 ──
+    piv = np.flatnonzero(pivot_low_flags(lo, V6_DIV_K))
+    if len(piv) >= 2:
+        m = len(piv)
+        pair_ok = np.zeros(m, dtype=bool)
+        neck = np.full(m, np.nan)
+        for j in range(1, m):
+            p1 = int(piv[j])
+            k2 = np.searchsorted(piv, p1 - V6_W_SEP_MIN, side="right") - 1
+            if k2 < 0:
+                continue
+            p2 = int(piv[k2])
+            if p1 - p2 > V6_W_SEP_MAX:
+                continue
+            l1, l2 = lo[p1], lo[p2]
+            if not (np.isfinite(l1) and np.isfinite(l2) and l2 > 0):
+                continue
+            if abs(l1 / l2 - 1.0) > V6_W_LOW_TOL:
+                continue
+            seg = hi[p2 + 1:p1]
+            if len(seg) == 0:
+                continue
+            pk = float(np.nanmax(seg))
+            if not np.isfinite(pk) or pk < max(l1, l2) * (1.0 + V6_W_PEAK_MIN):
+                continue
+            pair_ok[j] = True
+            neck[j] = pk
+        if pair_ok.any():
+            t = np.arange(n)
+            j = np.searchsorted(piv, t - V6_DIV_K, side="right") - 1   # t 시점에 확정된 최근 피벗
+            jj = np.clip(j, 0, m - 1)
+            with np.errstate(invalid="ignore", divide="ignore"):
+                rel = c / neck[jj] - 1.0
+            valid = (j >= 1) & pair_ok[jj] & (piv[jj] >= t - V6_W_MAX_AGE)
+            w_pat = valid & np.isfinite(rel) & (rel >= V6_W_NECK_LO) & (rel <= V6_W_NECK_HI)
+
+    # ── CUP 컵앤핸들 프록시 ──
+    rmax5 = _v6_roll(hi, V6_CUP_RIM_ZONE, np.max)
+    for wlen in V6_CUP_W:
+        if n < wlen + V6_CUP_RIM_ZONE + min(V6_CUP_H):
+            continue
+        rmin_w = _v6_roll(lo, wlen, np.min)
+        rmax_w = _v6_roll(hi, wlen, np.max)
+        sw_l = np.lib.stride_tricks.sliding_window_view(lo, wlen)
+        sw_c = np.lib.stride_tricks.sliding_window_view(c, wlen)
+        amin = np.full(n, np.nan)
+        amin[wlen - 1:] = sw_l.argmin(axis=1).astype(float) / float(max(wlen - 1, 1))
+        q = max(4, wlen // 5)                       # 바닥 창의 앞·가운데·뒤 1/5
+        sw_slice = wlen // 2 - q // 2
+        fmean = np.full(n, np.nan)
+        mmean = np.full(n, np.nan)
+        lmean = np.full(n, np.nan)
+        fmean[wlen - 1:] = sw_c[:, :q].mean(axis=1)
+        lmean[wlen - 1:] = sw_c[:, -q:].mean(axis=1)
+        mmean[wlen - 1:] = sw_c[:, sw_slice:sw_slice + q].mean(axis=1)
+        for hlen in V6_CUP_H:
+            if n < hlen + wlen + 1:
+                continue
+            hmax = _v6_roll(hi, hlen, np.max)
+            hmin = _v6_roll(lo, hlen, np.min)
+            with np.errstate(invalid="ignore", divide="ignore"):
+                hpull = np.where(hmax > 0, (hmax - hmin) / hmax, np.nan)
+            rim_r = _v6_shift(rmax5, hlen)                        # t−hlen 시점 최근 5봉 최고가
+            rim_l = _v6_shift(rmax5, hlen + wlen - V6_CUP_RIM_ZONE)  # 바닥 첫 5봉 최고가
+            base_low = _v6_shift(rmin_w, hlen)                    # 바닥 창 최저가
+            base_hi = _v6_shift(rmax_w, hlen)                     # 바닥 창 최고가
+            low_pos = _v6_shift(amin, hlen)                       # 바닥 최저점 상대 위치 0~1
+            fm = _v6_shift(fmean, hlen)
+            mm = _v6_shift(mmean, hlen)
+            lm = _v6_shift(lmean, hlen)
+            with np.errstate(invalid="ignore", divide="ignore"):
+                ok = (np.isfinite(hpull) & (hpull <= V6_CUP_HANDLE_MAX)
+                      & np.isfinite(rim_r) & (rim_r > 0) & np.isfinite(rim_l) & np.isfinite(base_low))
+                rim_ok = np.abs(rim_l / rim_r - 1.0) <= V6_CUP_RIM_TOL
+                rim = np.maximum(rim_l, rim_r)
+                depth = (rim - base_low) / rim
+                depth_ok = (depth >= V6_CUP_DEPTH[0]) & (depth <= V6_CUP_DEPTH[1])
+                pos_ok = (low_pos >= V6_CUP_LOW_POS[0]) & (low_pos <= V6_CUP_LOW_POS[1])
+                rim_top = rim >= V6_CUP_RIM_TOP * base_hi
+                dep = depth * rim               # 깊이(USD)
+                u_ok = ((fm >= base_low + V6_CUP_U_SHAPE[0] * dep)
+                        & (lm >= base_low + V6_CUP_U_SHAPE[0] * dep)
+                        & (mm <= base_low + V6_CUP_U_SHAPE[1] * dep))
+                handle_ok = ((hmin >= rim - V6_CUP_HANDLE_UPPER * dep) & (hmax <= rim * V6_CUP_HI_MAX))
+                near_ok = (c >= rim * V6_CUP_NEAR_LO) & (c <= rim * V6_CUP_NEAR_HI)
+            cup |= ok & rim_ok & depth_ok & pos_ok & rim_top & u_ok & handle_ok & near_ok
+    return {"w": w_pat, "cup": cup}
+
+
+def v6_series(df, ind=None) -> dict:
+    """v6 거장 기법 4종 전 봉 시계열 (scan.py · backtest.py 공용)."""
+    if ind is None:
+        ind = calc_indicators(df)
+    bb = bb_series(df)
+    div = bull_div_series(df, ind)
+    obv = obv_series(df)
+    pat = chart_pat_series(df)
+    return {
+        "bb_squeeze": bb["squeeze"], "bb_pctile": bb["pctile"],
+        "div_code": div, "bull_div": div > 0,
+        "obv_acc": obv["acc"], "obv_trend": obv["trend"], "obv_pos": obv["pos"],
+        "w": pat["w"], "cup": pat["cup"], "chart_pat": pat["w"] | pat["cup"],
+    }
+
+
+def v6_criteria_text() -> dict:
+    """meta.v6_criteria — 화면·문서에 그대로 쓰는 엄격한 규칙 설명."""
+    return {
+        "bb_squeeze": (
+            "John Carter Bollinger Band Squeeze — BB(20, 2σ, 모표준편차) · 밴드 폭=(상단−하단)÷중심=4σ÷중심. "
+            f"오늘 폭이 직전 {V6_BB_WIN}거래일(당일 포함) 폭 표본 중 백분위 ≤ {V6_BB_PCTILE:.0f}이면 bb_squeeze=1. "
+            "bb_pctile 0~100(폭 이하 표본 비율, 낮을수록 수축)."
+        ),
+        "bull_div": (
+            f"상승 다이버전스 — 스윙 저점: Low[i]가 좌 {V6_DIV_K}봉보다 낮고 우 {V6_DIV_K}봉 이하(확정은 i+{V6_DIV_K}봉부터). "
+            f"최근 {V6_DIV_LOOK}~{V6_DIV_MIN_AGE}거래봉 사이 확정 피벗 두 개(p0 이전 → p1 최근, 간격 ≥ {V6_DIV_SEP_MIN}봉)에서 "
+            f"Low[p1] ≤ Low[p0]×1.005 (더 낮은 저점 또는 +0.5% 이내 동일 저점)이면서 "
+            "RSI(14) 커틀러가 p1>p0 이면 RSI, MACD(12,26) 선이 p1>p0 이면 MACD, 둘 다면 BOTH (div_type)."
+        ),
+        "obv_acc": (
+            f"OBV 기관 매집 — OBV=Σ sign(ΔClose)×Volume. obv_trend = 20봉 OLS 기울기 ÷ 20일 평균거래량(배/일), "
+            f"주가 20봉 기울기 = %/일, obv_pos = (OBV−20일 최소)÷(20일 최대−최소)×100. "
+            f"(obv_trend ≥ {V6_OBV_SLOPE_MIN} 그리고 주가 기울기 ≤ {V6_OBV_PRICE_MAX:+.2f}%/일) 또는 "
+            "(obv_pos ≥ 90 그리고 종가가 20일 최저가×1.05 이하 또는 20일 레인지 하위 5%)이면 obv_acc=1."
+        ),
+        "chart_pat": (
+            f"W 이중바닥 — 확정 피벗 저점 2개(간격 {V6_W_SEP_MIN}~{V6_W_SEP_MAX}봉, 저점 차 ±{V6_W_LOW_TOL*100:.1f}%), "
+            f"사이 고점(넥라인) ≥ 두 저점 중 높은 쪽×{1+V6_W_PEAK_MIN:.2f}, 종가가 넥라인 대비 {V6_W_NECK_LO*100:+.0f}%..+{V6_W_NECK_HI*100:.0f}%, "
+            f"두 번째 저점은 최근 {V6_W_MAX_AGE}봉 이내 확정 → chart_pat='W'. "
+            f"CUP 컵앤핸들 프록시 — 손잡이 {V6_CUP_H[0]}~{V6_CUP_H[-1]}봉(최고가 대비 되돌림 ≤ {V6_CUP_HANDLE_MAX*100:.0f}%, "
+            f"손잡이 최저 ≥ 림 − 깊이×{V6_CUP_HANDLE_UPPER:.1f}, 최고 ≤ 림×{V6_CUP_HI_MAX:.2f}), "
+            f"바닥 창 {V6_CUP_W[0]}~{V6_CUP_W[-1]}봉, 좌·우 림(각 {V6_CUP_RIM_ZONE}봉 최고가) 차 ±{V6_CUP_RIM_TOL*100:.0f}% 및 림 ≥ 바닥 최고가×{V6_CUP_RIM_TOP:.2f}, "
+            f"깊이 {V6_CUP_DEPTH[0]*100:.0f}~{V6_CUP_DEPTH[1]*100:.0f}%, 바닥 최저점이 창의 가운데 {V6_CUP_LOW_POS[0]*100:.0f}~{V6_CUP_LOW_POS[1]*100:.0f}%, "
+            f"U자(앞·뒤 1/5 종가평균 ≥ 저점+깊이×{V6_CUP_U_SHAPE[0]:.2f}, 가운데 1/5 ≤ 저점+깊이×{V6_CUP_U_SHAPE[1]:.2f}), "
+            f"종가가 림의 {V6_CUP_NEAR_LO*100:.0f}~{V6_CUP_NEAR_HI*100:.0f}% → chart_pat='CUP'. "
+            "W가 CUP보다 우선."
+        ),
+        "promotion": (
+            f"백테스트 승격 규칙: 4박자 신호 표본에서 20거래일 승률이 보완집합(신호 아님)보다 "
+            f"+{PROMOTION_RULE['min_edge_pp']:.1f}%p 이상 높고 표본 n ≥ {PROMOTION_RULE['min_n']} 인 신호만 "
+            f"종합 점수 가점 +{V6_BONUS_PTS:.0f}점으로 승격. 승격 못 한 신호는 표시만(정보용)."
+        ),
+    }
+
+
+def load_v6_promotion() -> list:
+    """data/backtest.json 의 v6 검증 결과에서 승격된 신호 id 목록을 읽는다 (없거나 실패 시 승격 없음)."""
+    try:
+        p = os.path.join(DATA, "backtest.json")
+        with open(p, "r", encoding="utf-8") as f:
+            bt = json.load(f)
+        v6 = bt.get("v6") or {}
+        valid = {k for k, _ in V6_SIGNALS}
+        return [str(x) for x in (v6.get("promoted") or []) if str(x) in valid]
+    except Exception:  # noqa: BLE001
+        return []
+
+
 def _av_earn_map():
     """Alpha Vantage EARNINGS_CALENDAR(3개월) 폴백 → {ticker: 'YYYY-MM-DD'} (첫=가장 빠른 날짜)."""
     import csv
@@ -381,7 +752,9 @@ def main():
     held = set(uni.get("held") or [])
     tickers = [r["t"] for r in uni["tickers"]]
     info = {r["t"]: r for r in uni["tickers"]}
-    print(f"universe: {len(tickers)} (held {len(held)})")
+    # v6 승격 신호 — data/backtest.json 의 실측 검증 결과에서 읽는다 (없으면 표시만)
+    promoted = load_v6_promotion()
+    print(f"universe: {len(tickers)} (held {len(held)}) · v6 promoted: {promoted or 'none'}")
     # 다음 실적 D-Day (best-effort — 실패해도 스캔은 계속)
     try:
         earn_days = fetch_earn_days(tickers)
@@ -565,6 +938,27 @@ def main():
             adx_ok = 1 if (np.isfinite(ind["adx"].iloc[-1]) and float(ind["adx"].iloc[-1]) >= 20) else 0
             wkb = weekly_bull_count(df)
             ed = earn_days.get(t)
+            # ── v6 거장 기법 4종 (backtest.py 와 같은 함수 — 미래 누출 없음) ──
+            v6 = v6_series(df, ind)
+            bb_squeeze = 1 if bool(v6["bb_squeeze"][-1]) else 0
+            bb_pctile = r2(v6["bb_pctile"][-1], 1)
+            div_code = int(v6["div_code"][-1]) if len(v6["div_code"]) else 0
+            bull_div = 1 if div_code > 0 else 0
+            div_type = V6_DIV_TYPE_TXT.get(div_code, "")
+            obv_acc = 1 if bool(v6["obv_acc"][-1]) else 0
+            obv_trend = r2(v6["obv_trend"][-1], 2)
+            obv_pos = r2(v6["obv_pos"][-1], 1)
+            if bool(v6["w"][-1]):
+                chart_pat = "W"
+            elif bool(v6["cup"][-1]):
+                chart_pat = "CUP"
+            else:
+                chart_pat = ""
+            v6_hit = {
+                "bb_squeeze": bb_squeeze, "bull_div": bull_div,
+                "obv_acc": obv_acc, "chart_pat": 1 if chart_pat else 0,
+            }
+            v6_pts = round(V6_BONUS_PTS * sum(1 for k in promoted if v6_hit.get(k)), 1)
             # 품질 보너스(작게, 최대 +6) — 거장 엄선 안에서 종합 순위용 (100 상한)
             qbonus = 0.0
             if rvol is not None and rvol >= 1.5:
@@ -575,7 +969,7 @@ def main():
                 qbonus += 1.5
             if rr is not None and rr >= 2.0:
                 qbonus += 1.0
-            score = round(min(100.0, score + qbonus), 1)
+            score = round(min(100.0, score + qbonus + v6_pts), 1)
 
             meta = info.get(t, {})
             nm = str(meta.get("n", t)).strip()
@@ -608,6 +1002,15 @@ def main():
                 "overheat": overheat,
                 "adx_ok": adx_ok,
                 "wk_bull": wkb,
+                "bb_squeeze": bb_squeeze,
+                "bb_pctile": bb_pctile,
+                "bull_div": bull_div,
+                "div_type": div_type,
+                "obv_acc": obv_acc,
+                "obv_trend": obv_trend,
+                "obv_pos": obv_pos,
+                "chart_pat": chart_pat,
+                "v6_pts": v6_pts,
             }
             if ed is not None:
                 rec["earn_days"] = ed
@@ -728,6 +1131,10 @@ def main():
         "crossed": sum(1 for r in stocks if r["cr"] > 0),
         "perfect4": sum(1 for r in stocks if r["im"] + r["cr"] == 4),
         "near": n_near,
+        "bb_squeeze": sum(1 for r in stocks if r.get("bb_squeeze") == 1),
+        "bull_div": sum(1 for r in stocks if r.get("bull_div") == 1),
+        "obv_acc": sum(1 for r in stocks if r.get("obv_acc") == 1),
+        "chart_pat": sum(1 for r in stocks if r.get("chart_pat")),
     }
     payload = {
         "meta": {
@@ -763,6 +1170,15 @@ def main():
                 "earn_window_days": 30,
                 "quality_bonus": {"rvol_ge_1.5": 2.0, "vcp": 1.5, "wk_bull_ge_3": 1.5, "rr_ge_2.0": 1.0, "cap": 100},
                 "master_filter": "거장 엄선 = Stage 2 + 비과열(overheat=0) + ADX>=15",
+                "v6_bonus_pts": V6_BONUS_PTS,
+            },
+            "v6_criteria": v6_criteria_text(),
+            "v6_promotion": {
+                "rule": (f"20거래일 승률 우위 ≥ +{PROMOTION_RULE['min_edge_pp']:.1f}%p AND 표본 n ≥ {PROMOTION_RULE['min_n']}"),
+                "promoted": promoted,
+                "info_only": [k for k, _ in V6_SIGNALS if k not in promoted],
+                "bonus_pts": V6_BONUS_PTS,
+                "source": "data/backtest.json v6 (scripts/backtest.py)",
             },
             "expert": {
                 "stage": "Weinstein Stage 1~4 (2 상승 · 3 고점/둔화 · 4 하락 · 1 바닥/횡보): 종가·50/150/200일선 배열, 200일선 20봉 전 대비 방향",
@@ -779,6 +1195,10 @@ def main():
                 "adx_ok": "ADX ≥ 20 이면 1 (15 미만은 횡보 경고)",
                 "wk_bull": "주봉(W-FRI) 4박자(PDI>MDI·Sto K>D·RSI>Sig·MACD>Sig) 중 강세 개수 0~4",
                 "earn_days": "다음 실적까지 남은 일수 0~30 (Yahoo 캘린더 → 차단 시 Alpha Vantage 캘린더 폴백, 그 밖은 생략)",
+                "bb_squeeze": "v6 · BB(20,2σ) 폭 4σ÷중심이 직전 120거래일 15분위 이하 = 스퀴즈 (bb_pctile 0~100)",
+                "bull_div": "v6 · 기간 10~60거래봉 확정 피벗 저점 비교 — 가격 더 낮은(또는 +0.5% 이내) 저점에서 RSI 또는 MACD 더 높은 저점 (div_type RSI/MACD/BOTH)",
+                "obv_acc": "v6 · OBV 20일 정규화 기울기 obv_trend · 20일 레인지 내 위치 obv_pos — 상승 기울기 + 주가 횡보/약세 또는 고점권 OBV + 저점권 주가 = 매집",
+                "chart_pat": "v6 · 피벗 기반 W 이중바닥 / CUP 컵앤핸들 프록시 (chart_pat 'W'/'CUP')",
             },
         },
         "stocks": stocks,

@@ -65,7 +65,7 @@ HEADERS = {
     "Cache-Control": "no-cache",
 }
 LOAD_TOP = 24
-ALL_PAGE = 300
+ALL_PAGE = 250     # v6 필드 추가로 종목당 JSON 이 커져 300→250 (페이지 응답 ~140KB < 192KB 한도)
 DATA_TTL = 120      # 초 — 이 시간 안의 캐시는 원격 재요청 없이 재사용
 DETAIL_TTL = 600
 TICKER_RE = re.compile(r"^[A-Z0-9\-]{1,8}$")

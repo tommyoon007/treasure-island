@@ -3,7 +3,8 @@
 미국 보유 종목(28개)을 뺀 **새 보물주**를 매일 찾는 PWA.
 삼성증권(mPOP) 해외주식 차트의 **4박자 지표**(ADX → Sto %K/%D → RSI/Signal → MACD/Signal)와
 **150·300 일·주 이동평균** 근접도를 `-10 ~ 0 ~ +10` 게이지로 보여 주고,
-**전문가 필터 5종**(Weinstein Stage · RVOL/VCP · ATR 손절·목표·R:R · 주봉 4박자 · 실적 D-Day)과
+**전문가 필터 5종**(Weinstein Stage · RVOL/VCP · ATR 손절·목표·R:R · 주봉 4박자 · 실적 D-Day),
+**v6 거장 기법 4종**(BB 스퀴즈 · 상승 다이버전스 · OBV 매집 · W/컵 패턴)과
 **실전 백테스트 성적표**(`data/backtest.json`)를 함께 제공한다.
 
 - 라이브: https://tommyoon007.github.io/treasure-island/
@@ -38,8 +39,9 @@
 - **`overheat === 0`** (RSI < 70 & Sto %K < 80 — 과열 추격 금지)
 - **`ADX ≥ 15`** (횡보·톱니다리 제거)
 - 조건에 맞는 종목이 0이면 **`🛡️ 거장 엄선 0종목`** 안내와 함께 **`전체 보기 (거장 필터 끄기)`** 1탭 버튼을 보여 준다.
-- 순위는 종합 보물 점수(4박자 75 + 150·300 이평 근접 25 + 품질 보너스 ≤6: `RVOL≥1.5` +2 · `VCP` +1.5 · `주봉 3~4` +1.5 · `R:R≥2` +1, 100 상한) 순.
-- 개별 칩(`Stage 2 상승` · `RVOL 1.5배↑` · `VCP 압축` · `과열 제외` · `주봉 일치(3~4)`)으로 자유롭게 추가 조합 가능.
+- 순위는 종합 보물 점수(4박자 75 + 150·300 이평 근접 25 + 품질 보너스 ≤6: `RVOL≥1.5` +2 · `VCP` +1.5 · `주봉 3~4` +1.5 · `R:R≥2` +1, 100 상한 + v6 승격 신호 가점) 순.
+- 개별 칩(`Stage 2 상승` · `RVOL 1.5배↑` · `VCP 압축` · `과열 제외` · `주봉 일치(3~4)` + v6 4종 `BB 스퀴즈` · `상승 다이버전스` · `OBV 매집` · `W/컵 패턴`)으로 자유롭게 추가 조합 가능.
+- **v6 승격 결과(2026-12-31 실측)**: 4종 모두 승격 기준(20일 승률 우위 ≥ +1.0%p & n ≥ 200) 미달 → **전부 정보 표시만**, 🛡️ 거장 엄선 조건·종합 점수는 v5 그대로.
 
 ## 전문가 필터 5종 (data.json 종목 레코드 추가 키 — 기존 키 변경 없음)
 
@@ -57,26 +59,40 @@
 | `wk_bull` | 주봉 4박자 일치 0~4 | 주봉(W-FRI) PDI>MDI · Sto K>D · RSI>Sig · MACD>Sig 개수 (3~4 = 큰 파도 상승) |
 | `earn_days` | 실적 D-Day | 다음 실적까지 남은 일수 0~30 (그 밖/실패는 생략, ≤7이면 `⚠️ 실적 D-N`) |
 
-UI: `#filtersEx` 의 `flex-wrap` 칩(`Stage 2 상승` · `RVOL 1.5배↑` · `VCP 압축` · `과열 제외` · `주봉 일치(3~4)`)으로 조합 필터, 카드에는 1줄 전문가 배지 스트립(`S2`, `RS 84`, `RVOL 1.8x`, `VCP`, `주봉 3/4`, `R:R 1:2.4`, 경고, `💎 모아 최종 의견 →`), 상세 모달에는 **🛡️ 초보 방어 체크** 박스와 접기/펼치기 **🧪 백테스트 성적표**.
+UI: `#filtersEx` 의 `flex-wrap` 칩(`Stage 2 상승` · `RVOL 1.5배↑` · `VCP 압축` · `과열 제외` · `주봉 일치(3~4)` + v6 4종)으로 조합 필터, 카드에는 1줄 전문가 배지 스트립(`S2`, `RS 84`, `RVOL 1.8x`, `VCP`, `주봉 3/4`, `R:R 1:2.4`, v6 배지, 경고, `💎 모아 최종 의견 →`), 상세 모달에는 **🛡️ 초보 방어 체크** 박스 · **🧪 v6 거장 기법 4종** 박스와 접기/펼치기 **🧪 백테스트 성적표**.
+
+## 🧪 v6 거장 기법 4종 (객관적·결정론적 신호 — 기존 키 100% 유지, 추가만)
+
+| 키 | 기법 | 규칙 |
+|---|---|---|
+| `bb_squeeze` / `bb_pctile` | John Carter Bollinger Band Squeeze | BB(20, 2σ, 모표준편차) 폭 = (상단−하단)÷중심 = 4σ÷중심. 당일 폭이 직전 120거래일(당일 포함) 폭 표본 중 백분위 ≤ 15이면 1, `bb_pctile` 0~100 |
+| `bull_div` / `div_type` | 상승 다이버전스 | 스윙 저점: Low[i] < 좌 2봉 · Low[i] ≤ 우 2봉 (확정은 i+2봉부터 — 누출 없음). 최근 10~60거래봉 사이 확정 피벗 2개(p0 → p1, 간격 ≥ 5봉)에서 Low[p1] ≤ Low[p0]×1.005 (더 낮은 저점 또는 +0.5% 이내 동일 저점)이고 RSI(14) 커틀러 / MACD(12,26) 선이 p1>p0 이면 `div_type` = `RSI` / `MACD` / `BOTH`, 아니면 `""` · `bull_div` 0/1 |
+| `obv_acc` / `obv_trend` / `obv_pos` | OBV 기관 매집 | OBV = Σ sign(ΔClose)×Volume. `obv_trend` = 20봉 OLS 기울기 ÷ 20일 평균거래량(배/일), `obv_pos` = (OBV−20일 최소)÷(20일 최대−최소)×100. (obv_trend ≥ 0.02 그리고 주가 20봉 기울기 ≤ +0.10%/일) 또는 (obv_pos ≥ 90 그리고 종가 ≤ 20일 최저가×1.05 또는 20일 레인지 하위 5%)이면 `obv_acc` 1 |
+| `chart_pat` | W 이중바닥 / 컵앤핸들 프록시 | W: 확정 피벗 저점 2개(간격 15~60봉, 저점 차 ±3.5%), 사이 고점(넥라인) ≥ 두 저점 중 높은 쪽×1.05, 종가가 넥라인 −3%..+4%, 두 번째 저점은 최근 45봉 이내 확정 → `"W"`. CUP: 손잡이 5~20봉(최고가 대비 되돌림 ≤12%, 손잡이 최저 ≥ 림 − 깊이×0.5, 최고 ≤ 림×1.03), 바닥 창 30~120봉, 좌·우 림(각 5봉 최고가) 차 ±5% 및 림 ≥ 바닥 최고가×0.97, 깊이 10~38%, 바닥 최저점이 창의 가운데 30~70%, U자(앞·뒤 1/5 종가평균 ≥ 저점+깊이×0.55 · 가운데 1/5 ≤ 저점+깊이×0.45), 종가가 림의 95~105% → `"CUP"`. W가 CUP보다 우선 |
+
+- 규칙 원문은 `data/data.json` 의 `meta.v6_criteria`, `meta.v6_promotion`, `data/backtest.json` 의 `v6` 에 저장된다. `scan.py` 와 `backtest.py` 는 `scan.v6_series()` 하나를 공유한다(누출 없음).
+- **증거 기반 승격 규칙**: 4박자 표본에서 그 신호의 20거래일 승률이 보완집합보다 **+1.0%p 이상 높고 n ≥ 200** 일 때만 `data/backtest.json → v6.promoted` 에 들어가 `scan.py` 가 종합 점수 **+2점**(`v6_pts`, 100 상한)을 준다. 승격되지 않은 신호는 카드 배지·필터 칩·상세 모달·백테스트 행에 그대로 표시되지만 점수·엄선에는 반영하지 않는다.
+- **2026-12-31 실측(2024-12~2026-12, 51,637 4박자 표본)**: BB 스퀴즈 51.6% vs 51.6% (+0.0%p, n 9,265) · 상승 다이버전스 51.7% vs 51.6% (+0.1%p, n 9,786) · OBV 매집 51.4% vs 51.6% (−0.2%p, n 7,701) · W/컵 패턴 50.0% vs 51.9% (−1.9%p, n 6,588, W 단독 47.8% · 컵 51.7%) → **승격 0종, 4종 모두 정보 표시만**.
+- 조합 검증: 4박자+비과열+ADX≥20 = 52.4% (n 35,928) → + 상승 다이버전스 52.7% (n 6,797, +0.3%p) — 기준 미달.
 
 ## 🧪 백테스트 엔진 (`scripts/backtest.py` → `data/backtest.json`)
 
 - 유니버스 5년 일봉 → 최근 **504거래일(약 2년)** 을 **5거래일 간격**으로 표본 추출(겹침 완화), 전방 5·10·20거래일 수익률·승률(>0%)·평균 최대낙폭(MDD).
 - **결정론적·사전 누출 없음**: 지표는 해당 봉까지 데이터만(스캐너와 `state_series` 공유), 주봉은 금요일 종가로 완료된 주봉만 일봉에 매핑, 마지막 봉(장중 가능) 제외.
-- 비교 그룹(모두 `4박자 직전/돌파(im+cr ≥ 1)` 신호 위): `Stage 2 vs Stage 4` · `RVOL ≥1.5x vs <1.0x` · `ADX ≥20 vs <15` · `주봉 3~4개 vs 0~1개` · `과열 vs 비과열` + `base_all` + `benchmark`(신호 무관 기준선).
-- 산출물: `updated_at_kst`, `sample_tickers`, `lookback_days`, `rows[]`(`n`, `h5_win`, `h5_avg`, `h5_dd`, `h10_*`, `h20_*`), `insights`(3문장).
+- 비교 그룹(모두 `4박자 직전/돌파(im+cr ≥ 1)` 신호 위): `Stage 2 vs Stage 4` · `RVOL ≥1.5x vs <1.0x` · `ADX ≥20 vs <15` · `주봉 3~4개 vs 0~1개` · `과열 vs 비과열` + v6 4종 각각 vs 보완집합(`v6_bb_squeeze`·`v6_bull_div`·`v6_obv_acc`·`v6_chart_pat` + `_no`) + `W` / `CUP` 단독 + 조합(`비과열+ADX≥20`, `+최고 신호`) + `base_all` + `benchmark`(신호 무관 기준선).
+- 산출물: `updated_at_kst`, `sample_tickers`, `lookback_days`, `rows[]`(`n`, `h5_win`, `h5_avg`, `h5_dd`, `h10_*`, `h20_*`), `insights`(v5 3문장 + v6 4종 실측 4문장 + 승격 요약 + 조합), `v6`(rule · signals · promoted · info_only · combo · criteria).
 - **매주 일요일 13:00 주간 포트폴리오 점검**에서 `python3 scripts/backtest.py` 재실행으로 `data/backtest.json` 갱신. `scan.py`는 매일 06:40 KST(화~토) GitHub Actions 자동 실행.
 
 ## 구성
 
 - `scripts/universe.json` — 유니버스 748종목 (S&P 500 503 + Nasdaq-100 신규 15 + S&P 600 유동성 상위 230) · 한국 종목 없음
 - `scripts/build_universe.py` — 유니버스 재빌드(필요할 때만)
-- `scripts/scan.py` — 일봉 8년 다운로드 → 지표·게이지·점수 + 전문가 지표 5종 + 실적 D-Day → `data/data.json` + `data/detail/<T>.json`
-- `scripts/backtest.py` — 전문가 필터 5종 역사적 백테스트 → `data/backtest.json`
+- `scripts/scan.py` — 일봉 8년 다운로드 → 지표·게이지·점수 + 전문가 지표 5종 + v6 거장 기법 4종 + 실적 D-Day → `data/data.json` + `data/detail/<T>.json`
+- `scripts/backtest.py` — 전문가 필터 5종 + v6 4종 역사적 백테스트·승격 심사 → `data/backtest.json`
 - `scripts/build_mini.py` — 웹 빌드에서 피클 미니앱(`mini-apps/treasure-island/`) 생성 (백테스트 API `/api/backtest` 포함)
 - `scripts/make_icons.py` — 보물상자 PWA 아이콘
 - `.github/workflows/update-data.yml` — 매일 06:40 KST(화~토) 미국장 마감 후 자동 스캔 + 커밋
-- `index.html · app.js · style.css · sw.js · manifest.webmanifest` — PWA (캐시 `treasure-island-v5`)
+- `index.html · app.js · style.css · sw.js · manifest.webmanifest` — PWA (캐시 `treasure-island-v6`, 정적 자산 `?v=6`)
 
 ## 상태 구분
 
