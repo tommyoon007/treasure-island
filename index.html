@@ -9,27 +9,41 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="icon-192.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
   <div id="app" aria-live="polite">
     <header class="top">
       <div class="title-row">
-        <div>
+        <div class="t-txt">
           <h1>🏝️ 보물섬</h1>
           <p class="sub">미국 보물주 발굴 · 삼성증권 4박자 <b>크로스 직전</b> + <b>150·300</b> 이평선 근접</p>
         </div>
-        <button id="refreshBtn" class="refresh" aria-label="새로고침">⟳</button>
+        <!-- 🔍 검색 · ? 설명 모드 · ↻ 새로고침 (헤더 우측 컴팩트 3버튼) -->
+        <div class="t-actions">
+          <button id="searchBtn" class="icon-btn search-btn" type="button" aria-label="종목 검색 열기/닫기" aria-expanded="false" title="종목 검색">🔍</button>
+          <button id="helpBtn" class="icon-btn help-btn" type="button" aria-label="화면 설명 모드" aria-pressed="false" title="화면 설명 보기">?</button>
+          <button id="refreshBtn" class="refresh" aria-label="새로고침">⟳</button>
+        </div>
       </div>
       <div id="metaPills" class="meta-line"></div>
     </header>
+
+    <!-- 🔍 v8 검색창: 평소 숨김 → 🔍 누르면 헤더 바로 아래에 펼침 -->
+    <div id="searchBar" class="search-bar" hidden>
+      <div class="search">
+        <span class="s-ico" aria-hidden="true">🔍</span>
+        <input id="searchInput" type="search" placeholder="티커 · 종목명 검색 (예: LW)" autocomplete="off" autocapitalize="characters" enterkeyhint="search">
+        <button id="searchClose" class="search-close" type="button" aria-label="검색 닫기">✕</button>
+      </div>
+    </div>
 
     <!-- 📌 v7 상단 고정 지수·대표 ETF 바로가기 (flex-wrap · 가로 스크롤 없음) -->
     <div id="pinBar" class="pin-bar" role="navigation" aria-label="지수·대표 ETF 바로가기"></div>
 
     <section class="controls">
       <div class="ctrl-row">
-        <label class="switch on" title="보유 28종목 제외">
+        <label class="switch on" id="swHeld" title="보유 28종목 제외">
           <input type="checkbox" id="toggleHeld" checked>
           <span class="track"></span>
           <span>보유 종목 제외</span>
@@ -39,11 +53,12 @@
           <span class="track"></span>
           <span>🛡️ 거장 엄선</span>
         </label>
-        <div class="search"><input id="searchInput" type="search" placeholder="티커 · 종목명 검색 (예: LW)" autocomplete="off" autocapitalize="characters"></div>
       </div>
       <div id="tabs" class="chips"></div>
-      <div id="filters" class="chips"></div>
-      <div id="filtersEx" class="chips ex-chips" aria-label="전문가 필터"></div>
+      <!-- 자산 구분 세그먼트 + ⚙️ 세부 필터 토글 (renderTabs 가 그림) -->
+      <div id="filterBar" class="chips filter-bar"></div>
+      <!-- ⚙️ 세부 필터 서랍 (기본 접힘 · 설명 모드에서 자동 펼침) -->
+      <div id="filterDrawer" class="filter-drawer" hidden></div>
     </section>
 
     <div id="summary" class="summary-line"></div>
@@ -60,6 +75,7 @@
         <li>🕯️ <b>v7 미니 캔들</b>(상세 모달 맨 위): 최근 <b>60거래봉</b> 일봉 캔들(OHLC, <b>초록=상승 · 빨강=하락</b>) + 아래 흐린 <b>거래량</b> 막대 + <b>150·300일선</b> — 이평선이 60일 가격 범위 안/근처면 선으로 그리고 오른쪽 가장자리에 현재값·현재가 거리(%)를 표시하며, 범위 밖으로 멀면 캔들이 납작해지지 않게 선 대신 <b>▲/▼ 차트 위·아래</b> 표시만 합니다. 순수 SVG(외부 라이브러리 없음) · <code>data/detail/&lt;T&gt;.json</code>의 <code>cb{o,h,l,v}</code></li>
         <li>📌 <b>v7 ETF 팩 30종목</b>(개별주 747 + ETF 30 = 778 스캔): <b>지수 ETF</b> <code>SPY · QQQ · IWM · DIA · SMH · SOXX · RSP · VOO</code> · <b>섹터 SPDR 11</b> <code>XLK XLF XLV XLE XLI XLP XLY XLU XLB XLRE XLC</code> · <b>매크로/테마</b> <code>TLT IEF SHY HYG GLD SLV USO UUP IBIT ARKK NIXT</code> — 상단 고정 <b>📌 지수·대표 ETF</b> 바(<code>SPY·QQQ·IWM·DIA·SMH·TLT·GLD</code>)를 누르면 필터와 상관없이 바로 상세 모달이 열립니다. 필터 칩 <b>전체 / ETF만 / 개별주</b> — <b>ETF만</b>을 누르면 🛡️ 거장 엄선·보유 제외를 풀고 ETF 30종목을 모두 보여 줍니다. ETF 도 4박자·150·300선·캔들·손절/목표(R:R)를 같은 공식으로 계산하며, <b>백테스트(<code>data/backtest.json</code>)는 개별주 747종목만</b>입니다.</li>
         <li>🧪 <b>v6 거장 기법 4종</b> (필터 칩 <b>BB 스퀴즈</b> · <b>상승 다이버전스</b> · <b>OBV 매집</b> · <b>W/컵 패턴</b> · 카드 배지 · 상세 모달 설명 · 백테스트 행): <b>BB 스퀴즈</b>(John Carter — 20일 BB 폭 4σ÷중심이 직전 120거래일 15분위 이하) · <b>상승 다이버전스</b>(10~60거래봉 확정 피벗 저점 2개: 가격 더 낮은 저점인데 RSI(14) 또는 MACD(12,26) 더 높은 저점) · <b>OBV 매집</b>(OBV 20일 정규화 기울기 상승 + 주가 횡보/약세, 또는 OBV 20일 고점권 + 주가 20일 저점권) · <b>W/컵 패턴</b>(피벗 기반 W 이중바닥 · 컵앤핸들 프록시)</li>
+        <li>✨ <b>v8 화면 정리 + ? 설명 모드</b>: 헤더 오른쪽 <b>🔍 검색 · ? 설명 · ⟳ 새로고침</b> 3버튼 — 검색창은 평소 숨고 🔍를 누르면 헤더 바로 아래에 펼쳐집니다. 첫 화면에는 <b>보유 종목 제외 · 🛡️ 거장 엄선</b> 스위치, 탭 4개, <b>자산 구분(전체/ETF만/개별주)</b>, <b>⚙️ 세부 필터</b>만 보이고(안쪽 필터가 켜지면 <b>세부 필터 (N)</b> 배지) 나머지 12개 필터는 ⚙️ 서랍 안에 묶음 라벨로 정리했습니다. <b>?</b>를 누르면 설명 모드(<code>data-guide="on"</code>)가 켜져 금색 점선으로 표시된 버튼·게이지·배지를 터치할 때마다 쉬운 설명 카드(제목 + 설명 + 💡 팁)가 아래에 뜨고, 그 터치로 필터·탭·모달은 실행되지 않습니다. 배너 <b>닫기</b> · 빈 곳 터치 · <b>?</b> 다시 누름으로 종료.</li>
         <li><b>v6 승격 규칙(증거 기반)</b>: 4박자 표본에서 <b>20거래일 승률이 보완집합보다 +1.0%p 이상 높고 표본 n ≥ 200</b>인 신호만 승격되어 <b>종합 점수 +2점</b>으로 반영됩니다. 승격 못 한 신호는 표시만(정보용)이며, 🛡️ 거장 엄선 조건은 v5 그대로(Stage 2 + 비과열 + ADX≥15) 유지합니다. 상세·백테스트 성적표에 승격/표시만 여부가 표시됩니다.</li>
         <li>🧪 <b>백테스트 성적표</b>(data/backtest.json): 최근 504거래일(약 2년)을 5거래일 간격으로 표본 추출한 실제 과거 승률 — 매주 일요일 주간 점검에서 scripts/backtest.py 재실행으로 갱신. 과거 성과는 미래 수익을 보장하지 않습니다.</li>
         <li><b>🛡️ 거장 엄선</b>(기본 ON): <b>Stage 2</b>(상승 추세) + <b>비과열</b>(RSI&lt;70 &amp; Sto %K&lt;80) + <b>ADX≥15</b>(횡보 제외)를 모두 만족하는 종목만 — 보유 종목 제외와 함께 기본으로 켜집니다. 결과가 0종목이면 <b>전체 보기 (거장 필터 끄기)</b> 버튼이 나타납니다.</li>
@@ -87,8 +103,24 @@
   </div>
   <div id="toast" class="toast" aria-live="polite"></div>
 
+  <!-- 📘 v8 화면 설명 모드 오버레이 (기본 숨김 · ? 버튼으로 켜고 끔) -->
+  <div id="guideDim" class="guide-dim" hidden></div>
+  <div id="guideBanner" class="guide-banner" hidden>
+    <span class="gb-txt">📘 설명 모드 ON — 궁금한 버튼·게이지를 터치하세요</span>
+    <button id="guideClose" class="gb-close" type="button">닫기</button>
+  </div>
+  <div id="guideTip" class="guide-tip" hidden role="dialog" aria-live="polite">
+    <div class="gt-head">
+      <span id="guideTipTitle" class="gt-title"></span>
+      <button id="guideTipClose" class="gt-close" type="button" aria-label="설명 카드 닫기">✕</button>
+    </div>
+    <p id="guideTipDesc" class="gt-desc"></p>
+    <p id="guideTipTip" class="gt-tip"></p>
+    <p class="gt-hint">다른 궁금한 곳을 누르면 설명이 바뀌고, ✕는 이 설명만 닫아요 · 바깥을 누르면 설명 모드가 꺼져요.</p>
+  </div>
+
   <script>window.__TI_MODE__ = "web";</script>
-  <script src="app.js?v=7"></script>
+  <script src="app.js?v=8"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", function () {

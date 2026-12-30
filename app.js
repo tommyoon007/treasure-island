@@ -45,12 +45,59 @@
     { k: "chart_pat", lb: "W / 컵 패턴", sub: "피벗 기반 W 이중바닥(넥라인 −3%..+4%) · 컵앤핸들 프록시(깊이 10~38%, 손잡이 ≤12%)" }
   ];
 
+  /* ───────── 📘 v8 화면 설명 모드 — 초보자용 쉬운 말 풀이 ─────────
+     상단 ? 버튼을 누르면 data-guide="on" 이 되고, data-help-title 이 붙은 요소를 태치하면 아래 카드에 제목·설명·팁이 뜬다. */
+  var HELP = {
+    pinBar: { t: "📌 지수·대표 ETF 바", d: "SPY·QQQ·IWM·DIA·SMH·TLT·GLD 같은 대표 ETF의 오늘 등락률을 한눈에 보여 줘요. 종목 옆 점 색은 4박자 중 몇 개가 켜졌는지 알려 줘요.", p: "설명 모드를 끄고 ETF를 누르면 그 ETF의 60일 차트와 게이지가 바로 열려요." },
+    held: { t: "보유 종목 제외", d: "내가 이미 가진 종목은 목록에서 빼 주는 스위치예요. 켜 두면 새로 살 후보만 보여요.", p: "기본값은 켜짐이에요. 보유 종목까지 보고 싶으면 이 스위치를 끄세요." },
+    master: { t: "🛡️ 거장 엄선", d: "상승 추세(Stage 2)이면서 과열이 아니고, 추세의 힘(ADX 15 이상)이 남아 있는 종목만 골라요.", p: "기본값은 켜짐이에요. 결과가 너무 적으면 끄고 전체 후보를 보세요." },
+    refresh: { t: "↻ 새로고침", d: "최신 스캔 데이터를 다시 불러와요.", p: "잠시 기다렸다가 다시 눌러 보세요." },
+    search: { t: "🔍 종목 검색", d: "티커(LW 등)나 회사 이름으로 원하는 종목을 찾아요. 평소엔 숨어 있다가 누르면 헤더 바로 아래에 펼쳐져요.", p: "다시 누르거나 ✕를 누르면 검색창이 다시 숨겨져요." },
+    drawer: { t: "⚙️ 세부 필터", d: "150·300 근접, Stage 2, RVOL, VCP, 과열 제외, 주봉 일치, BB 스퀴즈 같은 추가 필터를 여기 접어 두었어요.", p: "누르면 펼쳐지고 다시 누르면 접혀요. 설명 모드에서는 자동으로 펼쳐져요." },
+    asset: { t: "자산 구분 (전체 / ETF만 / 개별주)", d: "전체는 ETF와 개별주를 함께, ETF만은 지수·섹터 ETF 30개만, 개별주는 회사 주식만 보여 줘요.", p: "ETF만을 누르면 거장 엄선·보유 제외가 잠시 풀려서 SPY·QQQ까지 모두 보여요." },
+    spectrum: { t: "색상환 스펙트럼 게이지", d: "왼쪽 회색(−10)은 시그널·이평선에서 한참 아래, 가운데 주황(0)은 만나는 지점, 오른쪽 보라(+10)는 위로 강하게 벗어난 상태예요.", p: "0에 가까울수록 크로스(만남)가 코앞이에요. 막대 1칸 = 1단계예요." },
+    cardBeats: { t: "4박자 상태 · 보물 점수", d: "1 ADX · 2 Sto · 3 RSI · 4 MACD 네 박자의 상태(관망·직전·돌파·상승)와 종합 점수 '보물 N점'이에요.", p: "보물 점수는 4박자 크로스(75점) + 이평선 근접(25점) + 품질 가점으로 계산해요." },
+    cardBadges: { t: "카드 배지 (S2 · RS · R:R 등)", d: "S2=Stage 2 상승 추세, RS=상대 강도(1~99), RVOL=거래량 배수, VCP=압축, 주봉=주봉 4박자, R:R=손익비예요.", p: "배지는 조건을 통과했을 때만 켜져요. 각 배지의 정확한 조건은 상세 창에서 볼 수 있어요." },
+    beatGauges: { t: "4박자 크로스 게이지", d: "가운데 주황 선이 0(시그널과 만나는 지점)이에요. 오른쪽으로 차면 시그널 위, 왼쪽으로 차면 아래예요.", p: "오른쪽 배지(▲ +3, ▼ −2)가 지금 위치를 숫자로 보여 줘요." },
+    maGauges: { t: "150·300 이평선 게이지", d: "주가가 150일선·300일선에서 얼마나 떨어져 있는지 보여 줘요. 1칸 = 1%이고 가운데가 0(터치)이에요.", p: "오른쪽(▲)이면 이평선이 받쳐 주는 지지, 왼쪽(▼)이면 위에서 막는 저항이에요." },
+    cta: { t: "💎 모아 최종 의견 →", d: "이 종목의 상세 창을 열고, 재무·차트·손익비를 종합한 최종 의견(매수/관망/말림)을 모아에게 요청해요.", p: "설명 모드를 끄고 카드 아무 곳이나 누르면 같은 상세 창이 열려요." },
+    ctaModal: { t: "💎 모아 최종 의견 요청", d: "지금 고른 종목을 모아에게 보내 '최종 의견(매수/관망/말림)'과 근거를 물어보는 버튼이에요.", p: "상세 창을 열면 화면 맨 아래에 항상 고정돼 있어요." },
+    "tab:imminent": { t: "⚡ 크로스 직전", d: "4박자 지표가 시그널 선을 막 넘어서려는(크로스 직전) 종목만 보여 줘요.", p: "처음 화면의 기본 탭이에요. 4박자 중 하나라도 '직전'이면 여기에 나와요." },
+    "tab:crossed": { t: "▲ 방금 돌파", d: "4박자 지표가 시그널 선을 막 넘어선(골든크로스) 종목만 보여 줘요.", p: "점수가 높은 순서로 나와요." },
+    "tab:perfect": { t: "🔥 4박자 만점", d: "ADX·Sto·RSI·MACD 네 가지가 모두 좋은 신호인 종목만 모았어요.", p: "가장 엄격한 탭이라 종목이 몇 개 없을 때도 있어요." },
+    "tab:all": { t: "전체", d: "탭과 상관없이 현재 필터를 통과한 모든 종목을 보여 줘요.", p: "찾는 종목이 없거나 후보를 넓게 볼 때 누르세요." },
+    "f:near": { t: "150·300 근접(±5%)", d: "현재 주가가 150일선이나 300일선에서 5% 안쪽으로 가까운 종목만 골라요.", p: "이평선에 딱 붙어 눌림목을 노릴 때 쓰는 필터예요." },
+    "f:up": { t: "▲ 지지", d: "주가가 150·300 이평선 위에 있어서 이평선이 바닥을 받쳐 주는(지지) 종목만 보여 줘요.", p: "상승 추세에서 눌렸을 때 받쳐 줄 자리가 있는 종목이에요." },
+    "f:dn": { t: "▼ 저항", d: "주가가 150·300 이평선 아래에 있어서 이평선이 위에서 막고 있는(저항) 종목만 보여 줘요.", p: "위의 이평선을 뚫는지 지켜보면 좋아요." },
+    "ex:s2": { t: "Stage 2 상승", d: "주가가 150·200일선 위에 있고 이평선이 위로 정렬된 '상승 추세' 종목만 보여 줘요.", p: "가장 중요하게 보는 추세 조건이에요." },
+    "ex:rvol": { t: "RVOL 1.5배↑", d: "최근 거래량이 평소(20일 평균)보다 1.5배 이상 터진 종목만 골라요.", p: "거래량이 실리면 돌파가 더 잘 돼요." },
+    "ex:vcp": { t: "VCP 압축", d: "가격 변동폭과 거래량이 점점 줄며 조용히 힘을 모으는 종목이에요.", p: "조용히 압축된 뒤 크게 터지는 자리를 노려요." },
+    "ex:cool": { t: "과열 제외", d: "RSI 70 이상이나 Sto 80 이상으로 너무 뜨거워진 종목을 빼요.", p: "추격 매수를 피하고 싶을 때 켜세요." },
+    "ex:wk": { t: "주봉 일치(3~4)", d: "주봉 차트에서도 4박자 중 3개 이상이 좋은 신호인 종목만 보여 줘요.", p: "큰 파도(주봉)가 위로 향할 때 신뢰도가 높아요." },
+    "ex:bb": { t: "BB 스퀴즈", d: "볼린저 밴드 폭이 최근 120일 중 가장 좁은 수준으로 오므라든 종목이에요.", p: "변동성이 줄었다가 크게 터지기 직전 자리예요." },
+    "ex:div": { t: "상승 다이버전스", d: "주가는 전보다 낮은 저점인데 RSI·MACD는 오히려 높아진 종목이에요.", p: "하락이 힘을 잃고 반등할 준비를 하는 신호예요." },
+    "ex:obv": { t: "OBV 매집", d: "주가는 조용한데 거래량 흐름(OBV)이 꾸준히 올라가는 종목이에요.", p: "큰손이 조용히 모으는 신호로 봐요." },
+    "ex:pat": { t: "W/컵 패턴", d: "W 이중바닥이나 컵앤핸들 모양이 보이는 종목을 골라요.", p: "바닥을 다지고 막 올라가려는 모양새예요." }
+  };
+  function helpAttr(key) {
+    var h = HELP[key]; if (!h) return "";
+    return ' data-help-title="' + esc(h.t) + '" data-help-desc="' + esc(h.d) + '" data-help-tip="' + esc(h.p) + '"';
+  }
+  function setHelpAttrs(el, key) {
+    var h = HELP[key]; if (!el || !h) return;
+    el.setAttribute("data-help-title", h.t);
+    el.setAttribute("data-help-desc", h.d);
+    el.setAttribute("data-help-tip", h.p);
+  }
+
   var S = {
     meta: null, stocks: [], held: {}, partial: false, total: null,
     tab: "imminent", exclHeld: true, master: true, near: false, side: null, q: "", assetMode: "all",
     ex: { s2: false, rvol: false, vcp: false, cool: false, wk: false, bb: false, div: false, obv: false, pat: false },
     bt: null, btLoading: false,
-    cur: null, detail: null, detailT: null
+    cur: null, detail: null, detailT: null,
+    /* 📘 v8: 설명 모드 · 세부 필터 서랍(기본 접힘) */
+    guide: false, drawer: false, drawerSaved: false, helpSel: null
   };
   // 📌 v7 상단 고정 ETF 바로가기 (지수·대표 ETF)
   var PIN_ETFS = ["SPY", "QQQ", "IWM", "DIA", "SMH", "TLT", "GLD"];
@@ -126,7 +173,7 @@
     return '<span class="gb"' + st + '>● 0</span>';
   }
   function cmapLegend() {
-    return '<span class="cmap-legend" aria-label="색상환 스펙트럼: 회색(-10)에서 녹색을 거쳐 0 주황(최근접), 빨강을 거쳐 보라(+10)">' +
+    return '<span class="cmap-legend"' + helpAttr("spectrum") + ' aria-label="색상환 스펙트럼: 회색(-10)에서 녹색을 거쳐 0 주황(최근접), 빨강을 거쳐 보라(+10)">' +
       '<i class="sgrad" style="background:' + spectrumGradient() + '"></i>' +
       '<span class="sg-txt">회색(-10) ← 녹색 ← 0 주황(최근접) → 빨강 → 보라(+10)</span></span>';
   }
@@ -192,26 +239,51 @@
     $("metaPills").innerHTML = pills.join("");
   }
 
+  function activeInnerCount() {
+    var n = 0, k;
+    if (S.near) n++;
+    if (S.side) n++;
+    for (k in S.ex) { if (S.ex[k]) n++; }
+    return n;
+  }
+  function exChipHTML(k) {
+    var x = EX_FILTERS.filter(function (f) { return f.k === k; })[0];
+    if (!x) return "";
+    return '<button class="chip ex' + (S.ex[k] ? " on" : "") + (x.v6 ? " v6" : "") + '" data-ex="' + k + '"' + helpAttr("ex:" + k) + '>' + x.lb + '</button>';
+  }
   function renderTabs() {
     $("tabs").innerHTML = TABS.map(function (t) {
-      return '<button class="chip tab' + (S.tab === t.id ? " on" : "") + '" data-tab="' + t.id + '">' + t.lb + '</button>';
+      return '<button class="chip tab' + (S.tab === t.id ? " on" : "") + '" data-tab="' + t.id + '"' + helpAttr("tab:" + t.id) + '>' + t.lb + '</button>';
     }).join("");
-    var chips = '';
-    chips += '<span class="seg-lb">자산</span>' +
-      '<span class="chip-seg" role="group" aria-label="자산 구분">' +
+
+    /* 자산 구분 세그먼트 + ⚙️ 세부 필터 토글 (한 줄, flex-wrap) */
+    var inn = activeInnerCount();
+    var fb = '<span class="asset-wrap" role="group" aria-label="자산 구분"' + helpAttr("asset") + '>' +
+      '<span class="seg-lb">자산</span>' +
+      '<span class="chip-seg">' +
       '<button class="chip seg' + (S.assetMode === "all" ? " on" : "") + '" data-f="asset:all">전체</button>' +
       '<button class="chip seg' + (S.assetMode === "etf" ? " on" : "") + '" data-f="asset:etf">ETF만</button>' +
       '<button class="chip seg' + (S.assetMode === "stock" ? " on" : "") + '" data-f="asset:stock">개별주</button>' +
-      '</span>';
-    chips += '<button class="chip' + (S.near ? " on" : "") + '" data-f="near">150·300 근접(±5%)</button>';
-    chips += '<button class="chip up' + (S.side === "up" ? " on" : "") + '" data-f="up">▲ 지지</button>';
-    chips += '<button class="chip dn' + (S.side === "dn" ? " on" : "") + '" data-f="dn">▼ 저항</button>';
-    $("filters").innerHTML = chips;
-    if ($("filtersEx")) {
-      $("filtersEx").innerHTML = EX_FILTERS.map(function (x) {
-        return '<button class="chip ex' + (S.ex[x.k] ? " on" : "") + (x.v6 ? " v6" : "") + '" data-ex="' + x.k + '">' + x.lb + '</button>';
-      }).join("");
-    }
+      '</span></span>';
+    fb += '<button class="chip drawer-toggle' + (S.drawer ? " open" : "") + (inn ? " has-on" : "") + '" id="drawerToggle" type="button" aria-expanded="' + (S.drawer ? "true" : "false") + '"' + helpAttr("drawer") + '>' +
+      '⚙️ 세부 필터' + (inn ? ' <b class="dt-n">(' + inn + ')</b>' : '') + ' <span class="dt-arrow">' + (S.drawer ? "▾" : "▸") + '</span></button>';
+    $("filterBar").innerHTML = fb;
+
+    /* ⚙️ 세부 필터 서랍 — 작은 한국어 묶음 라벨로 정리 (기본 접힘) */
+    var dr = '';
+    dr += '<div class="fd-grp"><div class="fd-lb">이평선 근접</div><div class="chips fd-chips">' +
+      '<button class="chip' + (S.near ? " on" : "") + '" data-f="near"' + helpAttr("f:near") + '>150·300 근접(±5%)</button>' +
+      '<button class="chip up' + (S.side === "up" ? " on" : "") + '" data-f="up"' + helpAttr("f:up") + '>▲ 지지</button>' +
+      '<button class="chip dn' + (S.side === "dn" ? " on" : "") + '" data-f="dn"' + helpAttr("f:dn") + '>▼ 저항</button>' +
+      '</div></div>';
+    dr += '<div class="fd-grp"><div class="fd-lb">차티스트 5종</div><div class="chips fd-chips">' +
+      ["s2", "rvol", "vcp", "cool", "wk"].map(exChipHTML).join("") +
+      '</div></div>';
+    dr += '<div class="fd-grp"><div class="fd-lb">추가 기법 4종 <i>표시만</i></div><div class="chips fd-chips">' +
+      ["bb", "div", "obv", "pat"].map(exChipHTML).join("") +
+      '</div></div>';
+    $("filterDrawer").innerHTML = dr;
+    $("filterDrawer").hidden = !S.drawer;
   }
 
   /* ───────── 필터/정렬 ───────── */
@@ -341,7 +413,7 @@
     return out.join("");
   }
   function expertStripHTML(r) {
-    return '<div class="x-row">' + expertBadges(r) + '<span class="xb cta" title="탭하면 상세와 💎 모아 최종 의견 요청 버튼이 열립니다">💎 모아 최종 의견 →</span></div>';
+    return '<div class="x-row"' + helpAttr("cardBadges") + '>' + expertBadges(r) + '<span class="xb cta"' + helpAttr("cta") + ' title="탭하면 상세와 💎 모아 최종 의견 요청 버튼이 열립니다">💎 모아 최종 의견 →</span></div>';
   }
 
   function cardHTML(r) {
@@ -356,12 +428,12 @@
     return '<button class="card" data-t="' + esc(r.t) + '" aria-label="' + esc(r.t + " " + r.n) + ' 상세 보기 · 💎 모아 최종 의견 요청">' +
       '<div class="c-row1"><div class="c-id"><span class="tk">' + esc(r.t) + '</span><span class="nm">' + esc(r.n) + '</span><span class="sec">' + esc(r.s) + '</span></div>' +
       '<div class="c-px"><span class="price">' + fmtPrice(r.p) + '</span><span class="chg ' + chCls + '">' + fmtChg(r.ch) + '</span></div></div>' +
-      '<div class="c-row2">' + beats + '<span class="score">보물 ' + Math.round(r.sc) + '점</span></div>' +
+      '<div class="c-row2"' + helpAttr("cardBeats") + '>' + beats + '<span class="score">보물 ' + Math.round(r.sc) + '점</span></div>' +
       expertStripHTML(r) +
       '<div class="glabel">4박자 크로스 게이지 <span>0 = 크로스 지점 · − = 시그널 아래</span></div>' +
-      '<div class="g-grid">' + indHtml + '</div>' +
+      '<div class="g-grid"' + helpAttr("beatGauges") + '>' + indHtml + '</div>' +
       '<div class="glabel">150·300 이평선 게이지 <span>0 = 터치 · 1칸=1% · +위 지지 ▲ / −아래 저항 ▼</span></div>' +
-      '<div class="g-grid">' + maHtml + '</div>' +
+      '<div class="g-grid"' + helpAttr("maGauges") + '>' + maHtml + '</div>' +
       '</button>';
   }
 
@@ -377,10 +449,11 @@
     else if (S.assetMode === "stock") notes.push("개별주만");
     if (S.exclHeld && S.assetMode !== "etf") notes.push("보유 " + heldN + "종목 제외");
     if (S.master && S.assetMode !== "etf") notes.push("🛡️ 거장 엄선 ON");
-    if (exN) notes.push("전문가 필터 " + exN + "개");
+    var innN = activeInnerCount();
+    if (innN) notes.push("세부 필터 " + innN + "개");
     var sum = "표시 <b>" + list.length + "</b>종목" + (notes.length ? " <span class=\"sm-cond\">(" + notes.join(" · ") + ")</span>" : "");
     if (S.partial) sum += " · <span class='loading-inline'>전체 목록 불러오는 중…</span>";
-    $("summary").innerHTML = sum + ' <span class="sl-legend"><i style="background:' + spectrumGradient() + '"></i>게이지 1칸=1단계, 가운데 선이 0(만남·크로스 지점)</span> ' + cmapLegend();
+    $("summary").innerHTML = sum + ' <span class="sl-legend"' + helpAttr("spectrum") + '><i style="background:' + spectrumGradient() + '"></i>게이지 1칸=1단계, 가운데 선이 0(만남·크로스 지점)</span> ' + cmapLegend();
     $("list").innerHTML = list.map(cardHTML).join("");
     var emptyEl = $("empty");
     if (list.length) {
@@ -394,6 +467,80 @@
         emptyEl.innerHTML = S.tab === "perfect" ? "지금 4박자 만점 종목이 없습니다. 다른 탭을 눌러 보세요." : "조건에 맞는 종목이 없습니다. 필터를 풀어 보세요.";
       }
     }
+  }
+
+  /* ───────── 📘 v8 화면 설명 모드 · 🔍 검색 토글 ───────── */
+  function initHelpAttrs() {
+    [
+      ["pinBar", "pinBar"], ["swHeld", "held"], ["swMaster", "master"],
+      ["refreshBtn", "refresh"], ["searchBtn", "search"], ["searchBar", "search"],
+      ["copyBtn", "ctaModal"], ["promptBtn", "ctaModal"]
+    ].forEach(function (p) { setHelpAttrs($(p[0]), p[1]); });
+  }
+
+  function setSearchOpen(open) {
+    var bar = $("searchBar"); if (!bar) return;
+    open = !!open;
+    bar.hidden = !open;
+    var sb = $("searchBtn");
+    if (sb) { sb.classList.toggle("on", open); sb.setAttribute("aria-expanded", open ? "true" : "false"); }
+    var inp = $("searchInput");
+    if (open) {
+      if (inp) { try { inp.focus(); } catch (e) { /* ignore */ } }
+    } else {
+      if (inp && inp.value) { inp.value = ""; S.q = ""; render(); }
+      if (inp) { try { inp.blur(); } catch (e2) { /* ignore */ } }
+    }
+  }
+
+  function hideHelp() {
+    $("guideTip").hidden = true;
+    if (S.helpSel) { S.helpSel.classList.remove("help-sel"); S.helpSel = null; }
+  }
+
+  function setGuide(on) {
+    on = !!on;
+    if (S.guide === on) return;
+    S.guide = on;
+    var root = document.documentElement;
+    if (on) {
+      root.setAttribute("data-guide", "on");
+      S.drawerSaved = S.drawer;
+      S.drawer = true;            // 설명 모드에서는 ⚙️ 세부 필터를 자동으로 펼쳐 안의 칩까지 누를 수 있게
+      renderTabs();
+    } else {
+      root.removeAttribute("data-guide");
+      S.drawer = S.drawerSaved;
+      S.drawerSaved = false;
+      renderTabs();
+    }
+    $("guideDim").hidden = !on;
+    $("guideBanner").hidden = !on;
+    if (!on) {
+      hideHelp();
+      try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) { /* ignore */ }
+    }
+    var hb = $("helpBtn");
+    if (hb) {
+      hb.classList.toggle("on", on);
+      hb.setAttribute("aria-pressed", on ? "true" : "false");
+    }
+  }
+
+  function showHelp(el) {
+    if (!el) return;
+    var t = el.getAttribute("data-help-title") || "";
+    if (!t) return;
+    $("guideTipTitle").textContent = t;
+    $("guideTipDesc").textContent = el.getAttribute("data-help-desc") || "";
+    var tip = el.getAttribute("data-help-tip") || "";
+    var tipEl = $("guideTipTip");
+    tipEl.textContent = tip ? "💡 " + tip : "";
+    tipEl.hidden = !tip;
+    $("guideTip").hidden = false;
+    if (S.helpSel && S.helpSel !== el) S.helpSel.classList.remove("help-sel");
+    S.helpSel = el;
+    el.classList.add("help-sel");
   }
 
   /* ───────── 데이터 ───────── */
@@ -937,7 +1084,7 @@
       S.tab = b.getAttribute("data-tab"); renderTabs(); render();
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
-    $("filters").addEventListener("click", function (e) {
+    function applyFilterClick(e) {
       var b = e.target.closest("[data-f]"); if (!b) return;
       var f = b.getAttribute("data-f");
       if (f.indexOf("asset:") === 0) {
@@ -949,6 +1096,22 @@
       if (f === "near") S.near = !S.near;
       else S.side = (S.side === f ? null : f);
       renderTabs(); render();
+    }
+    var fbar = $("filterBar");
+    if (fbar) fbar.addEventListener("click", function (e) {
+      if (e.target.closest("#drawerToggle")) { S.drawer = !S.drawer; renderTabs(); return; }
+      applyFilterClick(e);
+    });
+    var fdr = $("filterDrawer");
+    if (fdr) fdr.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-ex]");
+      if (b) {
+        var k = b.getAttribute("data-ex");
+        S.ex[k] = !S.ex[k];
+        renderTabs(); render();
+        return;
+      }
+      applyFilterClick(e);
     });
     var pb0 = $("pinBar");
     if (pb0) pb0.addEventListener("click", function (e) {
@@ -957,13 +1120,29 @@
       if (!S.stocks.some(function (x) { return x.t === t; })) { toast("ETF 데이터를 아직 불러오는 중입니다"); return; }
       openModal(t);
     });
-    var fx = $("filtersEx");
-    if (fx) fx.addEventListener("click", function (e) {
-      var b = e.target.closest("[data-ex]"); if (!b) return;
-      var k = b.getAttribute("data-ex");
-      S.ex[k] = !S.ex[k];
-      renderTabs(); render();
-    });
+    /* 🔍 검색 토글 · ? 설명 모드 · 오버레이 터치 처리 */
+    var sb = $("searchBtn");
+    if (sb) sb.addEventListener("click", function () { var bar = $("searchBar"); setSearchOpen(bar ? bar.hidden : false); });
+    var sc = $("searchClose");
+    if (sc) sc.addEventListener("click", function () { setSearchOpen(false); });
+    var hb2 = $("helpBtn");
+    if (hb2) hb2.addEventListener("click", function () { setGuide(!S.guide); });
+    var gc = $("guideClose");
+    if (gc) gc.addEventListener("click", function () { setGuide(false); });
+    var gtc = $("guideTipClose");
+    if (gtc) gtc.addEventListener("click", function () { hideHelp(); });
+    /* 설명 모드에서는 모든 터치를 가로채: 설명 있는 요소면 설명 카드, 빈 곳이면 종료.
+       (세로 스크롤은 그대로 둬서 화면 아래 카드·게이지 설명도 볼 수 있다. 필터·모달 같은 일반 동작은 완전히 멈춤) */
+    document.addEventListener("click", function (e) {
+      if (!S.guide) return;
+      var t = e.target;
+      if (t && t.closest && t.closest("#guideBanner, #guideTip, #helpBtn")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      var el = t && t.closest ? t.closest("[data-help-title]") : null;
+      if (el) showHelp(el);
+      else setGuide(false);
+    }, true);
     $("toggleHeld").addEventListener("change", function (e) {
       S.exclHeld = e.target.checked;
       e.target.closest(".switch").classList.toggle("on", S.exclHeld);
@@ -988,6 +1167,9 @@
       clearTimeout(qi); var v = e.target.value;
       qi = setTimeout(function () { S.q = v; render(); }, 120);
     });
+    $("searchInput").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); try { e.target.blur(); } catch (x) { /* ignore */ } }
+    });
     $("list").addEventListener("click", function (e) {
       var c = e.target.closest(".card"); if (!c) return;
       openModal(c.getAttribute("data-t"));
@@ -995,7 +1177,13 @@
     $("modal").addEventListener("click", function (e) {
       if (e.target.id === "modalBg") closeModal();
     });
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("modal").hidden) closeModal(); });
+    document.addEventListener("keydown", function (e) {
+      if (S.guide) {
+        if (e.key === "Escape") { if (S.helpSel) hideHelp(); else setGuide(false); }
+        return;
+      }
+      if (e.key === "Escape" && !$("modal").hidden) closeModal();
+    });
     $("refreshBtn").addEventListener("click", function () {
       var b = this; b.classList.add("spin");
       (MINI ? loadAll() : fetch(FILES.data + "?v=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) { setData(d, false); }))
@@ -1012,6 +1200,7 @@
   }
 
   function boot() {
+    initHelpAttrs();
     bind();
     if (MINI) {
       if (window.initialData) {
