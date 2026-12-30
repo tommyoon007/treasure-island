@@ -250,9 +250,8 @@ def main():
     out = out.replace('  <link rel="manifest" href="manifest.webmanifest">\n', "")
     out = out.replace('  <link rel="icon" type="image/png" href="icon-192.png">\n', "")
     out = out.replace('  <link rel="apple-touch-icon" href="apple-touch-icon.png">\n', "")
-    out = out.replace('  <link rel="stylesheet" href="style.css?v=1">', "  <style>\n" + css + "\n  </style>")
-    old_scripts = '  <script>window.__TI_MODE__ = "web";</script>\n  <script src="app.js?v=1"></script<\n'
-    old_scripts = '  <script>window.__TI_MODE__ = "web";</script>\n  <script src="app.js?v=1"></script>\n'
+    out = out.replace('  <link rel="stylesheet" href="style.css?v=2">', "  <style>\n" + css + "\n  </style>")
+    old_scripts = '  <script>window.__TI_MODE__ = "web";</script>\n  <script src="app.js?v=2"></script>\n'
     i0 = out.find('  <script>window.__TI_MODE__ = "web";</script>')
     i1 = out.find('</body>')
     if i0 == -1 or i1 == -1:

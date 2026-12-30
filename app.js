@@ -43,10 +43,11 @@
 
   /* ───────── 게이지 ───────── */
   function zoneClass(step) {
+    // 색 기준: +1~+2 돌파=빨강 · -2~0 근접=노랑 · ±3~±7 먼 거리=녹색 · ±8~±10 아주 먼 거리=회색
     var a = Math.abs(step);
-    if (a <= 2) return "z-near";
-    if (a <= 6) return step > 0 ? "z-pmid" : "z-nmid";
-    return step > 0 ? "z-pfar" : "z-nfar";
+    if (a <= 2) return step > 0 ? "z-red" : "z-yel";
+    if (a <= 7) return "z-grn";
+    return "z-gry";
   }
   function gaugeHTML(step, extraCls) {
     var abs = Math.min(10, Math.abs(step));
@@ -60,7 +61,14 @@
     if (nullish) return '<span class="gb z-na">—</span>';
     if (step > 0) return '<span class="gb ' + zoneClass(step) + '">▲ +' + step + '</span>';
     if (step < 0) return '<span class="gb ' + zoneClass(step) + '">▼ ' + step + '</span>';
-    return '<span class="gb z-near">● 0</span>';
+    return '<span class="gb z-yel">● 0</span>';
+  }
+  function cmapLegend() {
+    return '<span class="cmap-legend" aria-label="색 기준: 빨강 돌파, 노랑 근접, 녹색 먼 거리, 회색 아주 먼 거리">' +
+      '<span><i class="sw sr"></i>빨강 돌파</span>' +
+      '<span><i class="sw sy"></i>노랑 근접</span>' +
+      '<span><i class="sw sg"></i>녹색 먼 거리</span>' +
+      '<span><i class="sw sk"></i>회색 아주 먼 거리</span></span>';
   }
   function dirHTML(code, longTxt) {
     if (code === "a") return '<span class="gd a">→0' + (longTxt ? " 접근" : "") + '</span>';
@@ -168,7 +176,7 @@
     var sum = "표시 <b>" + list.length + "</b>종목";
     if (S.exclHeld) sum += " · 보유 " + heldN + "종목 제외";
     if (S.partial) sum += " · <span class='loading-inline'>전체 목록 불러오는 중…</span>";
-    $("summary").innerHTML = sum + ' <span class="sl-legend"><i></i>게이지 1칸=1단계, 가운데 선이 0(만남·크로스 지점)</span>';
+    $("summary").innerHTML = sum + ' <span class="sl-legend"><i></i>게이지 1칸=1단계, 가운데 선이 0(만남·크로스 지점)</span> ' + cmapLegend();
     $("list").innerHTML = list.map(cardHTML).join("");
     $("empty").hidden = list.length > 0;
     $("empty").textContent = list.length ? "" : (S.tab === "perfect" ? "지금 4박자 만점 종목이 없습니다. 다른 탭을 눌러 보세요." : "조건에 맞는 종목이 없습니다. 필터를 풀어 보세요.");
@@ -242,7 +250,7 @@
       var v = m.v;
       if (v == null || !isFinite(v)) return;
       var x = X(m.i), y = Y(v), up = m.d > 0;
-      var col = up ? "#ff5f70" : "#4aa3ff";
+      var col = up ? "#d08a92" : "#6f9fd6";
       var ty = up ? Math.max(PT + 1, y - 4) : Math.min(H - PB - 1, y + 4);
       var tri = up
         ? '<path d="M' + x.toFixed(1) + ' ' + (ty - 3).toFixed(1) + ' l3.2 5 h-6.4 z" fill="' + col + '"/>'
@@ -255,22 +263,22 @@
 
   function chartFor(indKey, det) {
     if (indKey === "ad") return {
-      s: [{ v: det.pdi, c: "#ff5f70" }, { v: det.mdi, c: "#34d399" }, { v: det.adx, c: "#dbe6f7", w: 1.1 }],
+      s: [{ v: det.pdi, c: "#c8838a" }, { v: det.mdi, c: "#7fae97" }, { v: det.adx, c: "#cdd8e8", w: 1.1 }],
       m: (det.x.adx || []).map(function (x) { return { i: x[0], d: x[1], v: x[1] > 0 ? det.pdi[x[0]] : det.pdi[x[0]] }; }),
       refs: [{ v: 25, label: "25" }, { v: 20 }], aria: "ADX PDI MDI"
     };
     if (indKey === "st") return {
-      s: [{ v: det.k, c: "#ff5f70" }, { v: det.kd, c: "#34d399" }],
+      s: [{ v: det.k, c: "#c8838a" }, { v: det.kd, c: "#7fae97" }],
       m: (det.x.sto || []).map(function (x) { return { i: x[0], d: x[1], v: det.k[x[0]] }; }),
       refs: [{ v: 80, label: "80" }, { v: 20, label: "20" }], aria: "Sto K D"
     };
     if (indKey === "rs") return {
-      s: [{ v: det.rsi, c: "#ff5f70" }, { v: det.rsis, c: "#34d399" }],
+      s: [{ v: det.rsi, c: "#c8838a" }, { v: det.rsis, c: "#7fae97" }],
       m: (det.x.rsi || []).map(function (x) { return { i: x[0], d: x[1], v: det.rsi[x[0]] }; }),
       refs: [{ v: 70, label: "70" }, { v: 30, label: "30" }], aria: "RSI Signal"
     };
     return {
-      s: [{ v: det.macd, c: "#ff5f70" }, { v: det.msig, c: "#34d399" }],
+      s: [{ v: det.macd, c: "#c8838a" }, { v: det.msig, c: "#7fae97" }],
       m: (det.x.macd || []).map(function (x) { return { i: x[0], d: x[1], v: det.macd[x[0]] }; }),
       refs: [{ v: 0 }], zero: true, aria: "MACD Signal"
     };
@@ -340,7 +348,7 @@
       '<button class="close-x" id="closeBtn" aria-label="닫기">✕</button></div>' +
       '<div class="sheet-sub"><span class="pill gold">보물 점수 <b>' + r.sc + '</b></span><span class="pill">4박자 <b>' + beatCount(r) + '/4</b> (직전 ' + r.im + ' · 돌파 ' + r.cr + ')</span><span class="pill">기준 <b>' + esc(S.meta.data_date) + '</b></span></div>' +
       action +
-      '<div class="sect"><div class="sect-h"><h2>4박자 크로스 게이지</h2><span>0 = 크로스 지점 · − 시그널 아래</span></div><div class="ma-grid">' + indHtml + '</div></div>' +
+      '<div class="sect"><div class="sect-h"><h2>4박자 크로스 게이지</h2><span>0 = 크로스 지점 · − 시그널 아래</span></div>' + cmapLegend() + '<div class="ma-grid">' + indHtml + '</div></div>' +
       '<div class="sect"><div class="sect-h"><h2>150·300 이평선 근접 게이지</h2><span>0 = 터치 · 1칸=1%</span></div><div class="ma-grid" id="maGridBig">' + maHtml + '</div><div id="maTable"></div></div>' +
       '<div class="sect"><div class="sect-h"><h2>삼성증권 4박자 차트</h2><span>최근 70봉 · ▲ 골든 / ▼ 데드</span></div><div id="charts"><div class="loading">차트 불러오는 중…</div></div></div>' +
       '<p class="detail-note">지표 공식은 삼성증권 MPOP 화면 실측값(2026-12-30 AAPL: ADX 23.12 · MACD −1.34 · RSI 38.11 · Sto %K 73.11)으로 역검증해 소수 둘째 자리까지 일치합니다. 투자 조언이 아닌 참고용 스크리닝입니다.</p>';
@@ -385,13 +393,13 @@
     var html = "";
     var defs = [
       { k: "ad", n: "1", name: "ADX · PDI(14) / MDI(14)", vals: "ADX " + r.ad[0] + " · PDI " + r.ad[1] + " · MDI " + r.ad[2], st: r.ad[3], gi: 0,
-        legend: '<span><i style="background:#ff5f70"></i>PDI</span><span><i style="background:#34d399"></i>MDI</span><span><i style="background:#dbe6f7"></i>ADX</span>' },
+        legend: '<span><i style="background:#c8838a"></i>PDI</span><span><i style="background:#7fae97"></i>MDI</span><span><i style="background:#cdd8e8"></i>ADX</span>' },
       { k: "st", n: "2", name: "Sto %K(10,5) / %D(5)", vals: "%K " + r.st[0] + " · %D " + r.st[1], st: r.st[2], gi: 1,
-        legend: '<span><i style="background:#ff5f70"></i>%K</span><span><i style="background:#34d399"></i>%D</span>' },
+        legend: '<span><i style="background:#c8838a"></i>%K</span><span><i style="background:#7fae97"></i>%D</span>' },
       { k: "rs", n: "3", name: "RSI(14) / Signal(6)", vals: "RSI " + r.rs[0] + " · Signal " + r.rs[1], st: r.rs[2], gi: 2,
-        legend: '<span><i style="background:#ff5f70"></i>RSI</span><span><i style="background:#34d399"></i>Signal</span>' },
+        legend: '<span><i style="background:#c8838a"></i>RSI</span><span><i style="background:#7fae97"></i>Signal</span>' },
       { k: "mc", n: "4", name: "MACD(12,26) / Signal(9)", vals: "MACD " + r.mc[0] + " · Signal " + r.mc[1], st: r.mc[2], gi: 3,
-        legend: '<span><i style="background:#ff5f70"></i>MACD</span><span><i style="background:#34d399"></i>Signal</span>' }
+        legend: '<span><i style="background:#c8838a"></i>MACD</span><span><i style="background:#7fae97"></i>Signal</span>' }
     ];
     defs.forEach(function (d) {
       var cdata = chartFor(d.k, det);
@@ -407,8 +415,8 @@
     });
     // 주가 + 150/300일선
     html += '<div class="beat-row"><div class="beat-head"><span class="beat-name">주가 · 150일선 · 300일선</span><span class="beat-vals">최근 70봉</span></div>' +
-      '<div class="legend"><span><i style="background:#ffe08a"></i>종가</span><span><i style="background:#c084fc"></i>150일</span><span><i style="background:#60a5fa"></i>300일</span><span><i style="background:#94a3b8"></i>20일</span><span><i style="background:#f97316"></i>50일</span></div>' +
-      lineChart({ h: 100, series: [{ v: det.c, c: "#ffe08a", w: 1.5 }, { v: det.ma20 || [], c: "#94a3b8", w: 1 }, { v: det.ma50 || [], c: "#f97316", w: 1 }, { v: det.ma150 || [], c: "#c084fc", w: 1.2 }, { v: det.ma300 || [], c: "#60a5fa", w: 1.2 }], aria: "주가 이평선" }) +
+      '<div class="legend"><span><i style="background:#e6cf94"></i>종가</span><span><i style="background:#a98fd0"></i>150일</span><span><i style="background:#7fa6d8"></i>300일</span><span><i style="background:#93a2b5"></i>20일</span><span><i style="background:#cc8a5c"></i>50일</span></div>' +
+      lineChart({ h: 100, series: [{ v: det.c, c: "#e6cf94", w: 1.5 }, { v: det.ma20 || [], c: "#93a2b5", w: 1 }, { v: det.ma50 || [], c: "#cc8a5c", w: 1 }, { v: det.ma150 || [], c: "#a98fd0", w: 1.2 }, { v: det.ma300 || [], c: "#7fa6d8", w: 1.2 }], aria: "주가 이평선" }) +
       '</div>';
     $("charts").innerHTML = html;
 
