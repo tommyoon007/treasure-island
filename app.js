@@ -47,11 +47,13 @@
 
   var S = {
     meta: null, stocks: [], held: {}, partial: false, total: null,
-    tab: "imminent", exclHeld: true, master: true, near: false, side: null, q: "",
+    tab: "imminent", exclHeld: true, master: true, near: false, side: null, q: "", assetMode: "all",
     ex: { s2: false, rvol: false, vcp: false, cool: false, wk: false, bb: false, div: false, obv: false, pat: false },
     bt: null, btLoading: false,
     cur: null, detail: null, detailT: null
   };
+  // 📌 v7 상단 고정 ETF 바로가기 (지수·대표 ETF)
+  var PIN_ETFS = ["SPY", "QQQ", "IWM", "DIA", "SMH", "TLT", "GLD"];
   // 🛡️ 거장 엄선(기본 ON): Stage 2 상승 추세 + 비과열 + ADX ≥ 15 (횡보 제외)
   function masterOK(r) {
     return r.stage === 2 && r.overheat === 0 && r.ad != null && r.ad[0] != null && r.ad[0] >= 15;
@@ -144,6 +146,29 @@
     return { step: clamp10(r.ig ? r.ig[i] : 0), state: stOf(r, IND[i].k), dir: (r.id || "ssss")[i] || "s" };
   }
 
+  /* ───────── 📌 상단 고정 ETF 바로가기 바 ─────────
+     탭하면 필터와 상관없이 그 ETF 상세 모달(60일 미니 캔들 + 150·300선 + 💎 모아 최종 의견 요청)을 연다. */
+  function renderPinBar() {
+    var el = $("pinBar"); if (!el) return;
+    var byT = {};
+    (S.stocks || []).forEach(function (r) { if (r.asset === "etf") byT[r.t] = r; });
+    var html = '<span class="pin-lb">📌 지수·대표 ETF</span>';
+    PIN_ETFS.forEach(function (t) {
+      var r = byT[t];
+      if (!r) {
+        html += '<button class="pin-etf na" type="button" data-pin="' + t + '" disabled><b>' + t + '</b><span class="pe-ch fl">…</span></button>';
+        return;
+      }
+      var chCls = r.ch > 0 ? "up" : r.ch < 0 ? "dn" : "fl";
+      var b = beatCount(r);
+      var tip = r.n + " · " + r.s + " — 4박자 " + b + "/4 (직전 " + r.im + " · 돌파 " + r.cr + ") · 탭하면 상세(미니 캔들·게이지·💎 모아 의견)";
+      html += '<button class="pin-etf" type="button" data-pin="' + esc(t) + '" title="' + esc(tip) + '">' +
+        '<i class="pe-dot b' + b + '" aria-hidden="true"></i><b>' + esc(t) + '</b>' +
+        '<span class="pe-ch ' + chCls + '">' + fmtChg(r.ch) + '</span></button>';
+    });
+    el.innerHTML = html;
+  }
+
   /* ───────── 상단 ───────── */
   function renderMeta() {
     var m = S.meta || {};
@@ -172,6 +197,12 @@
       return '<button class="chip tab' + (S.tab === t.id ? " on" : "") + '" data-tab="' + t.id + '">' + t.lb + '</button>';
     }).join("");
     var chips = '';
+    chips += '<span class="seg-lb">자산</span>' +
+      '<span class="chip-seg" role="group" aria-label="자산 구분">' +
+      '<button class="chip seg' + (S.assetMode === "all" ? " on" : "") + '" data-f="asset:all">전체</button>' +
+      '<button class="chip seg' + (S.assetMode === "etf" ? " on" : "") + '" data-f="asset:etf">ETF만</button>' +
+      '<button class="chip seg' + (S.assetMode === "stock" ? " on" : "") + '" data-f="asset:stock">개별주</button>' +
+      '</span>';
     chips += '<button class="chip' + (S.near ? " on" : "") + '" data-f="near">150·300 근접(±5%)</button>';
     chips += '<button class="chip up' + (S.side === "up" ? " on" : "") + '" data-f="up">▲ 지지</button>';
     chips += '<button class="chip dn' + (S.side === "dn" ? " on" : "") + '" data-f="dn">▼ 저항</button>';
@@ -191,8 +222,14 @@
   function filtered() {
     var q = S.q.trim().toUpperCase();
     var out = S.stocks.filter(function (r) {
-      if (S.exclHeld && (r.h === 1 || S.held[r.t])) return false;
-      if (S.master && !masterOK(r)) return false;
+      var isEtf = r.asset === "etf";
+      if (S.assetMode === "etf") { if (!isEtf) return false; }
+      else if (S.assetMode === "stock") { if (isEtf) return false; }
+      if (S.assetMode !== "etf") {
+        // ETF만 모드에서는 거장 엄선·보유 제외를 풀어 지수 ETF(SPY·QQQ 등)까지 그대로 보여 준다
+        if (S.exclHeld && (r.h === 1 || S.held[r.t])) return false;
+        if (S.master && !masterOK(r)) return false;
+      }
       if (S.tab === "imminent" && beatCount(r) === 0) return false;
       if (S.tab === "crossed" && !(r.cr > 0)) return false;
       if (S.tab === "perfect" && beatCount(r) !== 4) return false;
@@ -286,6 +323,7 @@
   }
   function expertBadges(r) {
     var out = [];
+    if (r.asset === "etf") out.push('<span class="xb etf" title="ETF — ' + esc(r.s) + ' · ' + esc(r.etf_grp === "index" ? "지수" : r.etf_grp === "sector" ? "섹터" : "매크로/테마") + ' · 4박자 크로스·150·300선·캔들 동일 계산">ETF</span>');
     if (r.stage) out.push('<span class="xb stg' + r.stage + '" title="Weinstein Stage ' + r.stage + ' · ' + esc(STAGES[r.stage].lb) + '">S' + r.stage + '</span>');
     if (r.rs_pct != null) out.push('<span class="xb' + (r.rs_pct >= 70 ? " hot" : " dim") + '" title="상대강도 RS 백분위 (12개월 수익률, 1~99)">RS ' + r.rs_pct + '</span>');
     if (r.rvol != null) out.push('<span class="xb' + (r.rvol >= 1.5 ? " vol" : (r.rvol < 1 ? " dim" : "")) + '" title="RVOL = 거래량 ÷ 직전 20거래일 평균' + (S.meta && S.meta.intraday ? " (장중 부분 거래량)" : "") + '">RVOL ' + Number(r.rvol).toFixed(1) + 'x</span>');
@@ -330,12 +368,15 @@
   function render() {
     var list = filtered();
     renderMeta();
+    renderPinBar();
     var heldN = 0;
     if (S.exclHeld) heldN = S.stocks.filter(function (r) { return r.h === 1 || S.held[r.t]; }).length;
     var exN = 0; for (var ek in S.ex) { if (S.ex[ek]) exN++; }
     var notes = [];
-    if (S.exclHeld) notes.push("보유 " + heldN + "종목 제외");
-    if (S.master) notes.push("🛡️ 거장 엄선 ON");
+    if (S.assetMode === "etf") notes.push("ETF만 · 거장·보유 필터 해제");
+    else if (S.assetMode === "stock") notes.push("개별주만");
+    if (S.exclHeld && S.assetMode !== "etf") notes.push("보유 " + heldN + "종목 제외");
+    if (S.master && S.assetMode !== "etf") notes.push("🛡️ 거장 엄선 ON");
     if (exN) notes.push("전문가 필터 " + exN + "개");
     var sum = "표시 <b>" + list.length + "</b>종목" + (notes.length ? " <span class=\"sm-cond\">(" + notes.join(" · ") + ")</span>" : "");
     if (S.partial) sum += " · <span class='loading-inline'>전체 목록 불러오는 중…</span>";
@@ -464,6 +505,181 @@
       m: (det.x.macd || []).map(function (x) { return { i: x[0], d: x[1], v: det.macd[x[0]] }; }),
       refs: [{ v: 0 }], zero: true, aria: "MACD Signal"
     };
+  }
+
+  /* ───────── 🕯️ v7 미니 캔들 (최근 60거래봉 OHLC + 거래량 + 150/300일선) ─────────
+     순수 SVG · 외부 라이브러리 0 · det.cb{o,h,l,v} + det.c(종가) + det.ma150/ma300. */
+  var CD_UP = "#33a37f", CD_DN = "#d0606d";   // 뮤트 그린(상승) · 뮤트 레드(하락)
+  var CD_MA = [
+    { k: "ma150", lb: "150일", c: "#c084fc" },
+    { k: "ma300", lb: "300일", c: "#60a5fa" }
+  ];
+
+  function candleChartHTML(r, det) {
+    var cb = det && det.cb;
+    if (!cb || !cb.o || !cb.o.length || !cb.h || !cb.l) {
+      return '<div class="cd-none">캔들 데이터가 없습니다 — 60거래봉 미만(신규 상장) 종목입니다.</div>';
+    }
+    var n = cb.o.length;
+    var close = (det.c || []).slice(-n);
+    var dates = (det.d || []).slice(-n);
+    var px = close.length && close[close.length - 1] != null ? close[close.length - 1] : r.p;
+    var W = 320, H = 160;
+    var PL = 2, PW = 268, PRX = PL + PW;            // 캔들 영역 (오른쪽 50px 는 이평선 값 라벨)
+    var PT = 17, PB = 110;                          // 가격 영역
+    var VT = 115, VB = 139;                         // 거래량 스트립
+    var slot = PW / n;
+    var bw = Math.max(1.4, Math.min(3.1, slot * 0.64));
+    var i, j;
+    var lo = Infinity, hi = -Infinity;
+    for (i = 0; i < n; i++) {
+      var lv = cb.l[i], hv = cb.h[i];
+      if (lv != null && isFinite(lv) && lv < lo) lo = lv;
+      if (hv != null && isFinite(hv) && hv > hi) hi = hv;
+    }
+    if (!isFinite(lo) || !isFinite(hi)) return '<div class="cd-none">캔들 데이터가 없습니다.</div>';
+    if (!(hi > lo)) hi = lo + Math.max(Math.abs(lo) * 0.02, 0.02);
+    var R = hi - lo;
+    var padR = R * 0.05;
+    var d0 = lo - padR, d1 = hi + padR;
+
+    // MA150 / MA300 — 현재값이 60일 가격 범위 ±10% 안이면 '근처(선 그리기)', 멀면 '차트 밖(가장자리 표시)'
+    var mas = [];
+    CD_MA.forEach(function (m) {
+      var raw = (det[m.k] || []).slice(-n);
+      var arr = [];
+      if (raw.length === n) { for (var q = 0; q < n; q++) { var v = raw[q]; arr.push(v != null && isFinite(v) ? v : null); } }
+      var last = null;
+      for (var q2 = arr.length - 1; q2 >= 0; q2--) { if (arr[q2] != null) { last = arr[q2]; break; } }
+      if (last == null) return;
+      var near = last >= lo - R * 0.10 && last <= hi + R * 0.10;
+      mas.push({ lb: m.lb, c: m.c, arr: arr, last: last, near: near, gap: px ? (px / last - 1) * 100 : null, side: last > hi ? 1 : -1 });
+    });
+    // 근처인 이평선의 60봉 값도 가격 범위 안(±10%)까지만 y축에 반영 → 캔들이 납작해지지 않게
+    mas.forEach(function (m) {
+      if (!m.near) return;
+      m.arr.forEach(function (v) {
+        if (v == null) return;
+        if (v < d0) d0 = Math.max(Math.min(d0, v), lo - R * 0.10);
+        if (v > d1) d1 = Math.min(Math.max(d1, v), hi + R * 0.10);
+      });
+    });
+    if (!(d1 > d0)) d1 = d0 + 1;
+
+    function X(k) { return PL + slot * (k + 0.5); }
+    function Y(v) { return PT + (PB - PT) * (d1 - v) / (d1 - d0); }
+
+    var maxV = 0;
+    if (cb.v) { for (i = 0; i < n; i++) { if (cb.v[i] > maxV) maxV = cb.v[i]; } }
+
+    var s = '<svg class="mini-svg cd-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="최근 ' + n + '거래일 미니 캔들 차트">';
+    s += '<defs><clipPath id="cdClip"><rect x="' + PL + '" y="' + PT + '" width="' + PW + '" height="' + (PB - PT) + '"/></clipPath></defs>';
+
+    // 거래량 (아래 스트립, 흐리게)
+    if (maxV > 0) {
+      for (i = 0; i < n; i++) {
+        var vv = cb.v[i] || 0;
+        if (vv <= 0) continue;
+        var vh = Math.max(1, vv / maxV * (VB - VT));
+        var vUp = close[i] >= cb.o[i];
+        s += '<rect x="' + (X(i) - bw / 2).toFixed(1) + '" y="' + (VB - vh).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + vh.toFixed(1) + '" fill="' + (vUp ? CD_UP : CD_DN) + '" opacity="0.28"/>';
+      }
+    }
+    s += '<line x1="' + PL + '" x2="' + PRX + '" y1="' + VB + '" y2="' + VB + '" stroke="#1c3357" stroke-width="0.8"/>';
+
+    // 캔들 몸통 + 꼬리
+    for (i = 0; i < n; i++) {
+      var o = cb.o[i], h = cb.h[i], l = cb.l[i], c = close[i];
+      if (o == null || h == null || l == null || c == null) continue;
+      var up = c >= o;
+      var col = up ? CD_UP : CD_DN;
+      var xc = X(i), yh = Y(h), yl = Y(l), yo = Y(o), yc = Y(c);
+      s += '<line x1="' + xc.toFixed(1) + '" x2="' + xc.toFixed(1) + '" y1="' + yh.toFixed(1) + '" y2="' + yl.toFixed(1) + '" stroke="' + col + '" stroke-width="1" opacity="0.85"/>';
+      var top = Math.min(yo, yc), bh = Math.abs(yc - yo);
+      if (bh < 0.9) {
+        s += '<rect x="' + (xc - bw / 2).toFixed(1) + '" y="' + (top - 0.45).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="0.9" fill="' + col + '" opacity="0.95"/>';
+      } else {
+        s += '<rect x="' + (xc - bw / 2).toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) + '" fill="' + col + '" opacity="0.95"/>';
+      }
+    }
+
+    // 150·300일선 (근처일 때만 선 — 차트 영역 밖은 클리핑)
+    mas.forEach(function (m) {
+      if (!m.near) return;
+      var d = "", pen = false;
+      for (j = 0; j < n; j++) {
+        var v = m.arr[j];
+        if (v == null) { pen = false; continue; }
+        d += (pen ? "L" : "M") + X(j).toFixed(1) + " " + Y(v).toFixed(1) + " ";
+        pen = true;
+      }
+      if (d) s += '<path d="' + d.trim() + '" fill="none" stroke="' + m.c + '" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" opacity="0.95" clip-path="url(#cdClip)" vector-effect="non-scaling-stroke"/>';
+    });
+
+    // 오른쪽 가장자리 현재값 라벨 (150·300선이 가까우면 서로 겹치지 않게 11px 간격)
+    var labs = [];
+    mas.forEach(function (m) {
+      if (!m.near) return;
+      var y = Y(m.last);
+      if (y < PT + 5) y = PT + 5;
+      if (y > PB - 5) y = PB - 5;
+      labs.push({ y: y, m: m });
+    });
+    labs.sort(function (a, b) { return a.y - b.y; });
+    for (i = 1; i < labs.length; i++) { if (labs[i].y - labs[i - 1].y < 20) labs[i].y = labs[i - 1].y + 20; }
+    if (labs.length) {
+      var over = labs[labs.length - 1].y - (PB - 5);
+      if (over > 0) labs.forEach(function (L) { L.y -= over; });
+      var under = labs[0].y - (PT + 5);
+      if (under < 0) labs.forEach(function (L) { L.y -= under; });
+    }
+    labs.forEach(function (L) {
+      var tx = PRX + 4, g = L.m.gap;
+      s += '<text x="' + tx + '" y="' + (L.y - 1).toFixed(1) + '" font-size="7.5" font-weight="700" fill="' + L.m.c + '">' + L.m.lb + ' ' + Number(L.m.last).toFixed(2) + '</text>';
+      if (g != null && isFinite(g)) s += '<text x="' + tx + '" y="' + (L.y + 8).toFixed(1) + '" font-size="7.5" font-weight="700" fill="' + (g >= 0 ? "#ff9aa5" : "#8dc1ff") + '">' + (g >= 0 ? "+" : "") + g.toFixed(2) + '%</text>';
+    });
+
+    // 차트 밖 이평선 — 가장자리 표시 (캔들 범위 밖으로 멀면 선 대신 컴팩트 표시 · 여러 개면 11px 씩 쌓기)
+    var edgeTop = 0, edgeBot = 0;
+    mas.forEach(function (m) {
+      if (m.near) return;
+      var txt = (m.side > 0 ? "▲ " : "▼ ") + m.lb + ' ' + Number(m.last).toFixed(2) + (m.gap != null && isFinite(m.gap) ? ' (' + (m.gap >= 0 ? "+" : "") + m.gap.toFixed(2) + '%)' : '') + (m.side > 0 ? ' 차트 위' : ' 차트 아래');
+      var ty;
+      if (m.side > 0) { ty = PT - 5 + 11 * edgeTop; edgeTop++; }
+      else { ty = PB - 3 - 11 * edgeBot; edgeBot++; }
+      var tw = txt.length * 4.6 + 6;
+      s += '<rect x="' + (PL + 1) + '" y="' + (ty - 8).toFixed(1) + '" width="' + tw.toFixed(1) + '" height="10" rx="3" fill="#0b1d36" stroke="' + m.c + '" stroke-opacity="0.55" stroke-width="0.7"/>';
+      s += '<text x="' + (PL + 4) + '" y="' + (ty - 0.5).toFixed(1) + '" font-size="7" font-weight="700" fill="' + m.c + '">' + esc(txt) + '</text>';
+    });
+
+    // 날짜 축 (처음 · 가운데 · 마지막)
+    if (dates.length === n) {
+      s += '<text x="' + PL + '" y="' + (H - 4) + '" font-size="7.5" fill="#7b8fae">' + esc(dates[0]) + '</text>';
+      s += '<text x="' + (PL + PW / 2).toFixed(1) + '" y="' + (H - 4) + '" font-size="7.5" fill="#7b8fae" text-anchor="middle">' + esc(dates[Math.floor(n / 2)]) + '</text>';
+      s += '<text x="' + PRX + '" y="' + (H - 4) + '" font-size="7.5" fill="#7b8fae" text-anchor="end">' + esc(dates[n - 1]) + '</text>';
+    }
+    s += '</svg>';
+
+    // HTML 범례 (상승/하락/거래량 + 150·300선 현재값 · 현재가 거리)
+    var lg = '<div class="cd-legend">' +
+      '<span><i style="background:' + CD_UP + '"></i>상승</span>' +
+      '<span><i style="background:' + CD_DN + '"></i>하락</span>' +
+      '<span><i style="background:#7b8fae;opacity:.55"></i>거래량</span>';
+    mas.forEach(function (m) {
+      var g = m.gap;
+      lg += '<span class="cd-ma" style="color:' + m.c + '">' + m.lb + ' $' + Number(m.last).toFixed(2) +
+        (g != null && isFinite(g) ? ' <b class="' + (g >= 0 ? "up-c" : "dn-c") + '">' + (g >= 0 ? "+" : "") + g.toFixed(2) + '%</b>' : '') +
+        (m.near ? '' : '<span class="cd-far">' + (m.side > 0 ? '▲ 차트 위' : '▼ 차트 아래') + '</span>') + '</span>';
+    });
+    lg += '</div>';
+
+    return '<div class="cd-wrap">' + lg + s + '</div>';
+  }
+
+  function renderCandle(r, det) {
+    var el = $("candles"); if (!el) return;
+    try { el.innerHTML = candleChartHTML(r, det); }
+    catch (e) { el.innerHTML = '<div class="cd-none">캔들 차트를 그리지 못했습니다.</div>'; }
   }
 
   /* ───────── 상세 모달 ───────── */
@@ -615,6 +831,7 @@
       '<div class="sh-p"><span class="sh-price">' + fmtPrice(r.p) + '</span><span class="sh-chg chg ' + chCls + '">' + fmtChg(r.ch) + '</span></div>' +
       '<button class="close-x" id="closeBtn" aria-label="닫기">✕</button></div>' +
       '<div class="sheet-sub"><span class="pill gold">보물 점수 <b>' + r.sc + '</b></span><span class="pill">4박자 <b>' + beatCount(r) + '/4</b> (직전 ' + r.im + ' · 돌파 ' + r.cr + ')</span><span class="pill">기준 <b>' + esc(S.meta.data_date) + '</b></span></div>' +
+      '<div class="sect" id="candleSect"><div class="sect-h"><h2>🕯️ 60일 미니 캔들</h2><span>최근 60거래봉 · 거래량 · 150/300일선</span></div><div id="candles" class="cd-box"><div class="loading-s">캔들 불러오는 중…</div></div></div>' +
       '<div class="sect"><div class="sect-h"><h2>🛡️ 초보 방어 체크</h2><span>손절 · 목표 · 손익비</span></div>' + riskBoxHTML(r) + '</div>' +
       '<div class="sect"><div class="sect-h"><h2>🧪 v6 거장 기법 4종</h2><span>BB · 다이버전스 · OBV · 패턴</span></div>' + v6BoxHTML(r) + '</div>' +
       '<div class="sect"><div class="sect-h"><h2>4박자 크로스 게이지</h2><span>0 = 크로스 지점 · − 시그널 아래</span></div>' + cmapLegend() + '<div class="ma-grid">' + indHtml + '</div></div>' +
@@ -630,10 +847,12 @@
     fetchDetail(t).then(function (det) {
       if (S.detailT !== t) return;
       S.detail = det;
+      renderCandle(r, det);
       renderDetailCharts(r, det);
     }).catch(function () {
       if (S.detailT !== t) return;
       var c = $("charts"); if (c) c.innerHTML = '<div class="empty">차트 데이터를 불러오지 못했습니다.</div>';
+      var cd = $("candles"); if (cd) cd.innerHTML = '<div class="cd-none">캔들 데이터를 불러오지 못했습니다.</div>';
     });
   }
 
@@ -721,9 +940,22 @@
     $("filters").addEventListener("click", function (e) {
       var b = e.target.closest("[data-f]"); if (!b) return;
       var f = b.getAttribute("data-f");
+      if (f.indexOf("asset:") === 0) {
+        S.assetMode = f.slice(6);
+        if (S.assetMode === "etf") S.tab = "all";   // ETF만 → 탭 제한 풀고 ETF 30종목 전체 보기
+        renderTabs(); render();
+        return;
+      }
       if (f === "near") S.near = !S.near;
       else S.side = (S.side === f ? null : f);
       renderTabs(); render();
+    });
+    var pb0 = $("pinBar");
+    if (pb0) pb0.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-pin]"); if (!b) return;
+      var t = b.getAttribute("data-pin");
+      if (!S.stocks.some(function (x) { return x.t === t; })) { toast("ETF 데이터를 아직 불러오는 중입니다"); return; }
+      openModal(t);
     });
     var fx = $("filtersEx");
     if (fx) fx.addEventListener("click", function (e) {

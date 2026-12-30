@@ -385,8 +385,11 @@ def _rows_from(acc, acc_n, groups):
 def main():
     t0 = time.time()
     uni = json.load(open(os.path.join(HERE, "universe.json"), encoding="utf-8"))
-    tickers = [r["t"] for r in uni["tickers"]]
-    print(f"backtest universe: {len(tickers)} tickers · lookback {LOOKBACK}d · step {STEP}d")
+    all_rows = uni["tickers"]
+    etf_n = sum(1 for r in all_rows if r.get("asset") == "etf")
+    # v7: 백테스트는 개별주 유니버스만 — 기존 51,637건 개별주 비교와 같은 기준(사과 대 사과)
+    tickers = [r["t"] for r in all_rows if r.get("asset") != "etf"]
+    print(f"backtest universe: {len(tickers)} stock tickers (ETF {etf_n} excluded) · lookback {LOOKBACK}d · step {STEP}d")
 
     frames, failed = {}, []
     for i in range(0, len(tickers), CH):

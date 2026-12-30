@@ -116,6 +116,33 @@ h1 { margin: 0; font-size: 22px; line-height: 1.2; letter-spacing: -0.6px; font-
 .chip.up.on { border-color: #2f9e75; background: #0e2a22; color: #7ff0c8; }
 .chip.dn.on { border-color: #2c6cb5; background: #0f2138; color: #8dc8ff; }
 
+/* ── 📌 v7 ETF 바로가기 바 + ETF 필터 칩 + ETF 배지 ── */
+.pin-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 0 0 4px; min-width: 0; }
+.pin-lb { display: block; width: 100%; font-size: 10.5px; color: var(--mute); font-weight: 700; margin: 0 0 -1px 2px; }
+.pin-etf {
+  display: inline-flex; align-items: center; gap: 3px; min-height: 40px; padding: 0 7px; border-radius: 11px;
+  border: 1px solid var(--line2); background: #0f2444; color: var(--txt); font-size: 12px; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.pin-etf:active { background: #17365f; }
+.pin-etf b { font-family: var(--mono); font-size: 12px; font-weight: 800; color: var(--gold2); letter-spacing: 0.2px; }
+.pin-etf .pe-ch { font-family: var(--mono); font-size: 9.5px; font-weight: 700; }
+.pin-etf .pe-ch.up { color: var(--up); }
+.pin-etf .pe-ch.dn { color: var(--dn); }
+.pin-etf .pe-ch.fl { color: var(--mute); }
+.pin-etf .pe-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #3d4f6e; flex: 0 0 auto; }
+.pin-etf .pe-dot.b1 { background: #7f93b1; }
+.pin-etf .pe-dot.b2 { background: #ffb45e; }
+.pin-etf .pe-dot.b3 { background: #7ff0c8; }
+.pin-etf .pe-dot.b4 { background: #ffd75e; box-shadow: 0 0 5px rgba(255, 215, 94, 0.55); }
+.pin-etf.na { opacity: 0.55; }
+.chip-seg { display: inline-flex; align-items: center; border: 1px solid var(--line2); border-radius: 999px; overflow: hidden; background: #0b1d36; }
+.seg-lb { font-size: 10.5px; color: var(--mute); font-weight: 700; align-self: center; margin-right: -1px; }
+.chip-seg .chip.seg { border: none; border-radius: 0; min-height: 36px; padding: 0 10px; background: transparent; }
+.chip-seg .chip.seg + .chip.seg { border-left: 1px solid var(--line2); }
+.chip-seg .chip.seg.on { background: #3a2c0c; color: var(--gold2); }
+.xb.etf { color: #ffd8a8; border-color: #7a5a2e; background: #2a1f10; }
+
 .summary-line { margin: 7px 2px 5px; color: var(--sub); font-size: 12px; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
 .summary-line b { color: var(--gold2); }
 .sl-legend { color: var(--mute); font-size: 10.5px; display: inline-flex; align-items: center; gap: 5px; }
@@ -276,6 +303,17 @@ h1 { margin: 0; font-size: 22px; line-height: 1.2; letter-spacing: -0.6px; font-
 .row-g { display: flex; align-items: baseline; gap: 6px; margin-top: 3px; font-size: 10.5px; flex-wrap: wrap; }
 .sc-note { color: var(--mute); font-size: 10px; margin-left: auto; }
 .mini-svg { display: block; width: 100%; height: auto; }
+
+/* ── 🕯️ v7 미니 캔들 (60거래봉 OHLC + 거래량 + 150·300일선) ── */
+.cd-box { border: 1px solid var(--line); border-radius: 12px; background: var(--card2); padding: 8px 8px 4px; min-width: 0; overflow: hidden; }
+.cd-wrap { min-width: 0; }
+.cd-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 9px; font-size: 10px; color: var(--mute); margin: 0 2px 2px; }
+.cd-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 3px; vertical-align: -1px; }
+.cd-ma { font-family: var(--mono); font-size: 10px; font-weight: 700; white-space: nowrap; }
+.cd-ma b { font-weight: 800; }
+.cd-far { font-family: var(--sans); font-weight: 700; font-size: 9.5px; margin-left: 3px; padding: 0 4px; border-radius: 4px; border: 1px solid var(--line2); color: var(--sub); background: #0b1d36; white-space: nowrap; }
+.cd-svg { display: block; width: 100%; height: auto; }
+.cd-none { color: var(--mute); font-size: 11px; padding: 8px 2px; }
 
 .ma-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .ma-big { border: 1px solid var(--line); border-radius: 10px; background: var(--card2); padding: 7px 8px; min-width: 0; }

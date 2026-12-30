@@ -24,6 +24,44 @@ HELD = ["AAPL", "AMSC", "AMZN", "AVGO", "BMNR", "BWXT", "CEG", "DIS", "DJT", "DK
         "ROBO", "SMH", "SOXX", "V", "XRPN"]
 SMALLCAP_N = 230
 
+# ── v7 ETF 팩 (30종목) — 개별주 유니버스는 그대로, asset:"etf" + etf_grp(index|sector|macro)로 구분 ──
+ETF_PACK = [
+    # 지수 ETF (etf_grp=index) — 상단 고정 빠른 이동 버튼
+    ("SPY", "SPDR S&P 500 ETF Trust", "index"),
+    ("QQQ", "Invesco QQQ Trust", "index"),
+    ("IWM", "iShares Russell 2000 ETF", "index"),
+    ("DIA", "SPDR Dow Jones Industrial Average ETF", "index"),
+    ("SMH", "VanEck Semiconductor ETF", "index"),
+    ("SOXX", "iShares Semiconductor ETF", "index"),
+    ("RSP", "Invesco S&P 500 Equal Weight ETF", "index"),
+    ("VOO", "Vanguard S&P 500 ETF", "index"),
+    # 섹터 SPDR (etf_grp=sector) — 11개
+    ("XLK", "Technology Select Sector SPDR", "sector"),
+    ("XLF", "Financial Select Sector SPDR", "sector"),
+    ("XLV", "Health Care Select Sector SPDR", "sector"),
+    ("XLE", "Energy Select Sector SPDR", "sector"),
+    ("XLI", "Industrial Select Sector SPDR", "sector"),
+    ("XLP", "Consumer Staples Select Sector SPDR", "sector"),
+    ("XLY", "Consumer Discretionary Select Sector SPDR", "sector"),
+    ("XLU", "Utilities Select Sector SPDR", "sector"),
+    ("XLB", "Materials Select Sector SPDR", "sector"),
+    ("XLRE", "Real Estate Select Sector SPDR", "sector"),
+    ("XLC", "Communication Services Select Sector SPDR", "sector"),
+    # 매크로·테마·관심 (etf_grp=macro)
+    ("TLT", "iShares 20+ Year Treasury Bond ETF", "macro"),
+    ("IEF", "iShares 7-10 Year Treasury Bond ETF", "macro"),
+    ("SHY", "iShares 1-3 Year Treasury Bond ETF", "macro"),
+    ("HYG", "iShares iBoxx High Yield Corporate Bond ETF", "macro"),
+    ("GLD", "SPDR Gold Shares", "macro"),
+    ("SLV", "iShares Silver Trust", "macro"),
+    ("USO", "United States Oil Fund", "macro"),
+    ("UUP", "Invesco DB US Dollar Index Bullish Fund", "macro"),
+    ("IBIT", "iShares Bitcoin Trust ETF", "macro"),
+    ("ARKK", "ARK Innovation ETF", "macro"),
+    ("NIXT", "Research Affiliates Deletions ETF", "macro"),
+]
+ETF_GRP_KO = {"index": "Index ETF", "sector": "Sector ETF", "macro": "Macro ETF"}
+
 
 def norm_ticker(t):
     return str(t).strip().upper().replace(".", "-")
@@ -82,6 +120,12 @@ def main():
         print("smallcap step failed:", e, file=sys.stderr)
 
     rows = [{"t": t, "n": v["n"], "g": v["g"], "src": v["src"]} for t, v in sorted(out.items())]
+    # v7 ETF 팩 — 개별주와 겹치지 않는 티커만 asset:"etf" 로 추가
+    stock_set = {r["t"] for r in rows}
+    for t, nm, grp in ETF_PACK:
+        if t in stock_set:
+            continue
+        rows.append({"t": t, "n": nm, "g": ETF_GRP_KO[grp], "src": "ETF", "asset": "etf", "etf_grp": grp})
     payload = {"built_at_kst": pd.Timestamp.now(tz="Asia/Seoul").strftime("%Y-%m-%d %H:%M KST"),
                "count": len(rows), "held": HELD, "tickers": rows}
     with open(os.path.join(HERE, "universe.json"), "w", encoding="utf-8") as f:

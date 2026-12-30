@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#071426">
-  <meta name="description" content="🏝️ 보물섬 — 미국 보물주 발굴. 삼성증권 4박자(ADX·Sto·RSI·MACD) 크로스 직전 + 150·300 이평선 근접 -10~+10 게이지 + 전문가 필터 5종(Stage·RVOL·VCP·R:R·주봉 일치) + v6 거장 기법 4종(BB 스퀴즈·상승 다이버전스·OBV 매집·W/컵 패턴)과 실전 백테스트 성적표">
+  <meta name="description" content="🏝️ 보물섬 — 미국 보물주 발굴. 삼성증권 4박자(ADX·Sto·RSI·MACD) 크로스 직전 + 150·300 이평선 근접 -10~+10 게이지 + 전문가 필터 5종(Stage·RVOL·VCP·R:R·주봉 일치) + v6 거장 기법 4종(BB 스퀴즈·상승 다이버전스·OBV 매집·W/컵 패턴)·실전 백테스트 성적표 + v7 60일 미니 캔들·150/300선 + ETF 30종목(상단 고정 ETF 바·ETF만 필터)">
   <title>🏝️ 보물섬</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="icon-192.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
   <div id="app" aria-live="polite">
@@ -23,6 +23,9 @@
       </div>
       <div id="metaPills" class="meta-line"></div>
     </header>
+
+    <!-- 📌 v7 상단 고정 지수·대표 ETF 바로가기 (flex-wrap · 가로 스크롤 없음) -->
+    <div id="pinBar" class="pin-bar" role="navigation" aria-label="지수·대표 ETF 바로가기"></div>
 
     <section class="controls">
       <div class="ctrl-row">
@@ -54,6 +57,8 @@
         <li>지표 공식(삼성증권 MPOP 화면 실측 역검증): ADX/PDI/MDI = EMA(span 14) 기반 · Sto %K(10,5)=raw %K(10)의 EMA(5), %D(5)=EMA(5) · RSI(14)=커틀러(단순평균) + Signal(6)=EMA(6) · MACD(12,26)+Signal(9)=EMA(9)</li>
         <li>게이지: <b>0 = 만남·크로스 지점</b>, −는 시그널(또는 이평선) 아래, +는 위. 이평선 1칸=1% · ADX 1칸=2pt · Sto 1칸=1.5pt · RSI 1칸=1pt · MACD 정규화 1칸. <b>→0</b> = 전봉 대비 접근, <b>↔</b> = 이격</li>
         <li>전문가 지표 5종: <b>Stage 1~4</b>(Weinstein) · <b>미너비니 TT 0~8</b> · <b>RS 백분위</b>(12개월 수익률 순위 1~99) · <b>RVOL</b>(거래량 ÷ 직전 20일 평균) · <b>VCP 압축</b> · <b>ATR(14) 권장 손절·목표·손익비(R:R)</b> · <b>과열 경고</b>(RSI≥70 또는 Sto %K≥80) · <b>주봉 4박자</b>(완료된 주봉 0~4) · <b>실적 D-Day</b>(≤30일)</li>
+        <li>🕯️ <b>v7 미니 캔들</b>(상세 모달 맨 위): 최근 <b>60거래봉</b> 일봉 캔들(OHLC, <b>초록=상승 · 빨강=하락</b>) + 아래 흐린 <b>거래량</b> 막대 + <b>150·300일선</b> — 이평선이 60일 가격 범위 안/근처면 선으로 그리고 오른쪽 가장자리에 현재값·현재가 거리(%)를 표시하며, 범위 밖으로 멀면 캔들이 납작해지지 않게 선 대신 <b>▲/▼ 차트 위·아래</b> 표시만 합니다. 순수 SVG(외부 라이브러리 없음) · <code>data/detail/&lt;T&gt;.json</code>의 <code>cb{o,h,l,v}</code></li>
+        <li>📌 <b>v7 ETF 팩 30종목</b>(개별주 747 + ETF 30 = 778 스캔): <b>지수 ETF</b> <code>SPY · QQQ · IWM · DIA · SMH · SOXX · RSP · VOO</code> · <b>섹터 SPDR 11</b> <code>XLK XLF XLV XLE XLI XLP XLY XLU XLB XLRE XLC</code> · <b>매크로/테마</b> <code>TLT IEF SHY HYG GLD SLV USO UUP IBIT ARKK NIXT</code> — 상단 고정 <b>📌 지수·대표 ETF</b> 바(<code>SPY·QQQ·IWM·DIA·SMH·TLT·GLD</code>)를 누르면 필터와 상관없이 바로 상세 모달이 열립니다. 필터 칩 <b>전체 / ETF만 / 개별주</b> — <b>ETF만</b>을 누르면 🛡️ 거장 엄선·보유 제외를 풀고 ETF 30종목을 모두 보여 줍니다. ETF 도 4박자·150·300선·캔들·손절/목표(R:R)를 같은 공식으로 계산하며, <b>백테스트(<code>data/backtest.json</code>)는 개별주 747종목만</b>입니다.</li>
         <li>🧪 <b>v6 거장 기법 4종</b> (필터 칩 <b>BB 스퀴즈</b> · <b>상승 다이버전스</b> · <b>OBV 매집</b> · <b>W/컵 패턴</b> · 카드 배지 · 상세 모달 설명 · 백테스트 행): <b>BB 스퀴즈</b>(John Carter — 20일 BB 폭 4σ÷중심이 직전 120거래일 15분위 이하) · <b>상승 다이버전스</b>(10~60거래봉 확정 피벗 저점 2개: 가격 더 낮은 저점인데 RSI(14) 또는 MACD(12,26) 더 높은 저점) · <b>OBV 매집</b>(OBV 20일 정규화 기울기 상승 + 주가 횡보/약세, 또는 OBV 20일 고점권 + 주가 20일 저점권) · <b>W/컵 패턴</b>(피벗 기반 W 이중바닥 · 컵앤핸들 프록시)</li>
         <li><b>v6 승격 규칙(증거 기반)</b>: 4박자 표본에서 <b>20거래일 승률이 보완집합보다 +1.0%p 이상 높고 표본 n ≥ 200</b>인 신호만 승격되어 <b>종합 점수 +2점</b>으로 반영됩니다. 승격 못 한 신호는 표시만(정보용)이며, 🛡️ 거장 엄선 조건은 v5 그대로(Stage 2 + 비과열 + ADX≥15) 유지합니다. 상세·백테스트 성적표에 승격/표시만 여부가 표시됩니다.</li>
         <li>🧪 <b>백테스트 성적표</b>(data/backtest.json): 최근 504거래일(약 2년)을 5거래일 간격으로 표본 추출한 실제 과거 승률 — 매주 일요일 주간 점검에서 scripts/backtest.py 재실행으로 갱신. 과거 성과는 미래 수익을 보장하지 않습니다.</li>
@@ -83,7 +88,7 @@
   <div id="toast" class="toast" aria-live="polite"></div>
 
   <script>window.__TI_MODE__ = "web";</script>
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=7"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", function () {

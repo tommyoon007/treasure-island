@@ -20,6 +20,7 @@
 산출물
   data/data.json        전체 종목 요약(가벼운 키) — Pages/웹앱/미니앱 백엔드
   data/detail/<T>.json  종목별 최근 70봉 지표·이평선 시계열(상세 모달 미니차트)
+                        + cb{o,h,l,v} 최근 60봉 캔들 OHLC·거래량 (v7 미니 캔들)
 """
 import bisect
 import json
@@ -48,6 +49,8 @@ SECTOR_KO = {
     "Consumer Discretionary": "임의소비", "Consumer Staples": "필수소비", "Industrials": "산업재",
     "Energy": "에너지", "Materials": "소재", "Utilities": "유틸리티", "Real Estate": "부동산",
     "Communication Services": "커뮤니케이션", "Nasdaq-100": "기술",
+    # v7 ETF 팩 섹터 라벨
+    "Index ETF": "지수 ETF", "Sector ETF": "섹터 ETF", "Macro ETF": "매크로 ETF",
 }
 # 상태 코드 (state code)
 FALLING, IMMINENT, CROSSED, RISING = 0, 1, 2, 3
@@ -56,6 +59,7 @@ TH_STO = 8.0     # Sto gap <= 8
 TH_RSI = 4.0     # RSI gap <= 4
 TH_ADX = 6.0     # PDI·MDI gap <= 6
 DETAIL_BARS = 70
+CANDLE_BARS = 60   # v7 미니 캔들 — 최근 60거래봉 OHLCV (data/detail/<T>.json → cb)
 
 
 # ───────────────────────────── 지표 ─────────────────────────────
@@ -752,12 +756,14 @@ def main():
     held = set(uni.get("held") or [])
     tickers = [r["t"] for r in uni["tickers"]]
     info = {r["t"]: r for r in uni["tickers"]}
+    etf_set = {r["t"] for r in uni["tickers"] if r.get("asset") == "etf"}
+    stock_tickers = [t for t in tickers if t not in etf_set]
     # v6 승격 신호 — data/backtest.json 의 실측 검증 결과에서 읽는다 (없으면 표시만)
     promoted = load_v6_promotion()
-    print(f"universe: {len(tickers)} (held {len(held)}) · v6 promoted: {promoted or 'none'}")
-    # 다음 실적 D-Day (best-effort — 실패해도 스캔은 계속)
+    print(f"universe: {len(tickers)} (stock {len(stock_tickers)} · etf {len(etf_set)} · held {len(held)}) · v6 promoted: {promoted or 'none'}")
+    # 다음 실적 D-Day (best-effort — 실패해도 스캔은 계속, ETF 는 실적 없음 → 개별주만)
     try:
-        earn_days = fetch_earn_days(tickers)
+        earn_days = fetch_earn_days(stock_tickers)
     except Exception as e:  # noqa: BLE001
         print(f"  earnings fetch failed: {e}", file=sys.stderr)
         earn_days = {}
@@ -979,6 +985,7 @@ def main():
                 "t": t,
                 "n": nm,
                 "s": SECTOR_KO.get(meta.get("g", ""), meta.get("g", "기타") or "기타"),
+                "asset": "etf" if t in etf_set else "stock",
                 "p": round(close, 2),
                 "ch": chg,
                 "ad": [r2(ind["adx"].iloc[-1]), r2(ind["pdi"].iloc[-1]), r2(ind["mdi"].iloc[-1]), st_adx],
@@ -1016,6 +1023,8 @@ def main():
                 rec["earn_days"] = ed
             if t in held:
                 rec["h"] = 1
+            if t in etf_set and meta.get("etf_grp"):
+                rec["etf_grp"] = meta.get("etf_grp")
             stocks.append(rec)
             rs_raw[t] = ret12
             tt_raw[t] = (close, d50, d150v, d200v, sma200_prev, h52, l52)
@@ -1041,10 +1050,33 @@ def main():
                         marks.append([i, -1])
                 return marks
 
+            # ── v7: 최근 60거래봉 캔들(OHLC + 거래량) — d·c·ma150·ma300 끝 60개와 같은 봉 ──
+            k0 = max(0, n - CANDLE_BARS)
+            ksl = slice(k0, n)
+
+            def carr(series, nd=2):
+                out = []
+                for v in series.iloc[ksl].to_numpy():
+                    rv = r2(v, nd)
+                    out.append(rv)
+                return out
+
+            def vol_arr():
+                out = []
+                for v in df["Volume"].astype(float).iloc[ksl].to_numpy():
+                    out.append(int(round(float(v))) if np.isfinite(v) and v > 0 else 0)
+                return out
+
+            candle = {
+                "o": carr(df["Open"]), "h": carr(df["High"]), "l": carr(df["Low"]),
+                "v": vol_arr(),
+            }
+
             detail = {
                 "t": t, "n": rec["n"], "s": rec["s"], "dt": data_date,
                 "d": idx,
                 "c": arr(df["Close"]),
+                "cb": candle,
                 "ma150": arr(cs.rolling(150).mean()) if n >= 150 else [],
                 "ma300": arr(cs.rolling(300).mean()) if n >= 300 else [],
                 "ma20": arr(cs.rolling(20).mean()) if n >= 20 else [],
@@ -1075,12 +1107,20 @@ def main():
             failed.append(t)
 
     # ── 2차 패스: RS 백분위(1~99) + Minervini Trend Template(0~8) ──
-    vals = sorted(v for v in rs_raw.values() if v is not None and np.isfinite(v))
-    nv = len(vals)
+    #    RS 백분위는 같은 자산군끼리(개별주 ↔ 개별주, ETF ↔ ETF) — 개별주 747종목 순위가 ETF 때문에 흔들리지 않게
+    vals_by = {}
+    for _t, _v in rs_raw.items():
+        if _v is None or not np.isfinite(_v):
+            continue
+        vals_by.setdefault("etf" if _t in etf_set else "stock", []).append(_v)
+    for _k in vals_by:
+        vals_by[_k].sort()
     for rec in stocks:
         t = rec["t"]
         v = rs_raw.get(t)
         rs_pct = None
+        vals = vals_by.get("etf" if rec.get("asset") == "etf" else "stock", [])
+        nv = len(vals)
         if v is not None and np.isfinite(v) and nv >= 5:
             lo = bisect.bisect_left(vals, v)
             hi = bisect.bisect_right(vals, v)
@@ -1148,6 +1188,15 @@ def main():
             "error_list": sorted(set(failed))[:60],
             "held": sorted(held),
             "held_count": len(held),
+            "asset_counts": {
+                "stock": sum(1 for r in stocks if r.get("asset") != "etf"),
+                "etf": sum(1 for r in stocks if r.get("asset") == "etf"),
+            },
+            "etf_pack": {
+                "groups": ["index", "sector", "macro"],
+                "pinned": ["SPY", "QQQ", "IWM", "DIA", "SMH", "TLT", "GLD"],
+                "note": "ETF 는 asset=etf · etf_grp(index|sector|macro) · ETF 모드에서는 거장 엄선·보유 제외를 적용하지 않는다 · 백테스트(data/backtest.json)는 개별주 유니버스만",
+            },
             "counts": counts,
             "source": "Yahoo Finance 일봉 (yfinance, 8년)",
             "formula": "삼성증권 MPOP 공식 역검증 — ADX/PDI/MDI EMA14 · Sto %K(10,5) EMA5/%D EMA5 · RSI(14) 커틀러+Signal EMA6 · MACD(12,26)+Signal EMA9",

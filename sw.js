@@ -1,5 +1,5 @@
 /* 🏝️ 보물섬 — 서비스 워커 (셸 캐시 + 데이터 네트워크 우선) */
-var CACHE = "treasure-island-v6";
+var CACHE = "treasure-island-v7";
 var DATA_CACHE = "treasure-island-data-v1";
 var SHELL = [
   "./",

@@ -4,8 +4,10 @@
 삼성증권(mPOP) 해외주식 차트의 **4박자 지표**(ADX → Sto %K/%D → RSI/Signal → MACD/Signal)와
 **150·300 일·주 이동평균** 근접도를 `-10 ~ 0 ~ +10` 게이지로 보여 주고,
 **전문가 필터 5종**(Weinstein Stage · RVOL/VCP · ATR 손절·목표·R:R · 주봉 4박자 · 실적 D-Day),
-**v6 거장 기법 4종**(BB 스퀴즈 · 상승 다이버전스 · OBV 매집 · W/컵 패턴)과
-**실전 백테스트 성적표**(`data/backtest.json`)를 함께 제공한다.
+**v6 거장 기법 4종**(BB 스퀴즈 · 상승 다이버전스 · OBV 매집 · W/컵 패턴),
+**실전 백테스트 성적표**(`data/backtest.json`),
+**v7 상세 모달 60거래봉 미니 캔들 + 거래량 + 150·300일선**,
+**ETF 30종목**(지수·섹터·매크로 — 상단 고정 ETF 바 + 전체/ETF만/개별주 필터)을 함께 제공한다.
 
 - 라이브: https://tommyoon007.github.io/treasure-island/
 - 피클 미니앱: `🏝️ 보물섬` (같은 UI, `mini-apps/treasure-island/`)
@@ -87,12 +89,13 @@ UI: `#filtersEx` 의 `flex-wrap` 칩(`Stage 2 상승` · `RVOL 1.5배↑` · `VC
 
 - `scripts/universe.json` — 유니버스 748종목 (S&P 500 503 + Nasdaq-100 신규 15 + S&P 600 유동성 상위 230) · 한국 종목 없음
 - `scripts/build_universe.py` — 유니버스 재빌드(필요할 때만)
-- `scripts/scan.py` — 일봉 8년 다운로드 → 지표·게이지·점수 + 전문가 지표 5종 + v6 거장 기법 4종 + 실적 D-Day → `data/data.json` + `data/detail/<T>.json`
+- `scripts/scan.py` — 일봉 8년 다운로드 → 지표·게이지·점수 + 전문가 지표 5종 + v6 거장 기법 4종 + 실적 D-Day → `data/data.json` + `data/detail/<T>.json`(최근 70봉 지표 + v7 `cb{o,h,l,v}` 최근 60봉 OHLC·거래량)
+- `scripts/backfill_candles.py` — 기존 `data/detail/<T>.json` 에 v7 `cb` 만 채워 넣는 일회성 백필(`--dry` · `--limit N`)
 - `scripts/backtest.py` — 전문가 필터 5종 + v6 4종 역사적 백테스트·승격 심사 → `data/backtest.json`
 - `scripts/build_mini.py` — 웹 빌드에서 피클 미니앱(`mini-apps/treasure-island/`) 생성 (백테스트 API `/api/backtest` 포함)
 - `scripts/make_icons.py` — 보물상자 PWA 아이콘
 - `.github/workflows/update-data.yml` — 매일 06:40 KST(화~토) 미국장 마감 후 자동 스캔 + 커밋
-- `index.html · app.js · style.css · sw.js · manifest.webmanifest` — PWA (캐시 `treasure-island-v6`, 정적 자산 `?v=6`)
+- `index.html · app.js · style.css · sw.js · manifest.webmanifest` — PWA (캐시 `treasure-island-v7`, 정적 자산 `?v=7`)
 
 ## 상태 구분
 
@@ -100,3 +103,24 @@ UI: `#filtersEx` 의 `flex-wrap` 칩(`Stage 2 상승` · `RVOL 1.5배↑` · `VC
 - `▲ 돌파` (crossed): 최근 3봉 내 골든크로스
 - `↗ 상승` (rising): 시그널 위에서 간격 확대
 - `관망` (falling): 그 외
+
+## 🕯️ v7 미니 캔들 (상세 모달 맨 위 · 순수 SVG, 외부 라이브러리 없음)
+
+- **최근 60거래봉 일봉 캔들**(`data/detail/<T>.json → cb.o/h/l/v` — `d`·`c` 의 끝 60개와 같은 봉): 몸통·꼬리 **초록=상승, 빨강=하락**(뮤트 톤 `#33a37f` / `#d0606d`), 도지는 1px 선.
+- 아래 스트립에 **흐린 거래량 막대**(opacity 0.28, 같은 상승/하락 색) + 날짜 축(처음·가운데·마지막 `MM-DD`).
+- **150·300일선**: 현재값이 60일 가격 범위 **±10% 안/근처**면 가는 선(150일 `#c084fc` · 300일 `#60a5fa`, `vector-effect: non-scaling-stroke`)으로 그리고 오른쪽 가장자리 라벨에 **현재값 + 현재가 거리(%)**를 표시한다. 60봉 중 범위를 벗어난 구간은 `clipPath` 로 잘라내고 y축에는 ±10% 까지만 반영 → **캔들이 납작해지지 않는다**.
+- 현재값이 범위 밖으로 **멀면**(±10% 초과) 선을 그리지 않고 **`▲ 150일 … 차트 위` / `▼ 300일 … 차트 아래`** 컴팩트 가장자리 표시(HTML 범례 칩 + SVG 가장자리 배지)만 남긴다. 데이터가 60봉 미만(신규 상장 등)이면 "캔들 데이터가 없습니다" 안내.
+- 크기: `data/detail/<T>.json` 약 7.5KB → **약 10KB** (`cb` +~1.8KB), 전체 detail 747파일 약 6.4MB. `data/data.json` 은 그대로(약 408KB)이며 미니앱 `/api/all` 페이지에는 상세가 들어가지 않는다. `/api/detail` 응답은 약 10KB 로 192KB 한도와 무관.
+
+## 📌 v7 ETF 팩 30종목 + 상단 고정 ETF 바 + ETF 필터
+
+- **유니버스**: 개별주 747(그대로, `asset: "stock"`) + **ETF 30**(`asset: "etf"`, `etf_grp: "index" | "sector" | "macro"`) = 778종목.
+  - **지수 ETF(8)**: `SPY` `QQQ` `IWM` `DIA` `SMH` `SOXX` `RSP` `VOO`
+  - **섹터 SPDR(11)**: `XLK` `XLF` `XLV` `XLE` `XLI` `XLP` `XLY` `XLU` `XLB` `XLRE` `XLC`
+  - **매크로/테마(11)**: `TLT` `IEF` `SHY` `HYG` `GLD` `SLV` `USO` `UUP` `IBIT` `ARKK` `NIXT`
+  - 출처: `scripts/build_universe.py` 의 `ETF_PACK` → `scripts/universe.json` 에 `asset`·`etf_grp` 로 저장.
+- **상단 고정 ETF 바** (`#pinBar`): `SPY · QQQ · IWM · DIA · SMH · TLT · GLD` 7개 pill — 4박자 개수 색 점(`0~4`) + 현재가 등락% 표시, `flex-wrap`(가로 스크롤 0). 탭하면 필터와 무관하게 그 ETF 의 상세 모달(60일 미니 캔들 + 150·300선 + `💎 모아 최종 의견 요청`)이 바로 열린다.
+- **ETF 필터 칩** (`자산` 세그먼트): `전체` / `ETF만` / `개별주` — 기본 `전체`(개별주+ETF, 🛡️ 거장 엄선·보유 제외 그대로 적용). **`ETF만`**을 누르면 거장 엄선·보유 제외를 풀고 ETF 30종목 전체를 보여 주며(탭은 `전체`로 자동 전환), 카드에는 `ETF` 배지가 붙는다.
+- **계산**: ETF 도 4박자(ADX·Sto·RSI·MACD)·150·300선 게이지·Stage·RVOL·VCP·ATR 손절/목표·v6 신호·60일 캔들을 개별주와 **같은 공식**으로 계산. 실적 D-Day 는 개별주만. RS 백분위는 같은 자산군끼리(개별주 ↔ 개별주, ETF ↔ ETF).
+- **백테스트**(`scripts/backtest.py` → `data/backtest.json`)는 **개별주 유니버스만** 사용 — 기존 51,637건 개별주 표본 비교를 그대로 유지(사과 대 사과).
+- `meta.asset_counts = {stock, etf}` · `meta.etf_pack = {groups, pinned, note}`.
