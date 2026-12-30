@@ -77,7 +77,13 @@
     "ex:bb": { t: "BB 스퀴즈", d: "볼린저 밴드 폭이 최근 120일 중 가장 좁은 수준으로 오므라든 종목이에요.", p: "변동성이 줄었다가 크게 터지기 직전 자리예요." },
     "ex:div": { t: "상승 다이버전스", d: "주가는 전보다 낮은 저점인데 RSI·MACD는 오히려 높아진 종목이에요.", p: "하락이 힘을 잃고 반등할 준비를 하는 신호예요." },
     "ex:obv": { t: "OBV 매집", d: "주가는 조용한데 거래량 흐름(OBV)이 꾸준히 올라가는 종목이에요.", p: "큰손이 조용히 모으는 신호로 봐요." },
-    "ex:pat": { t: "W/컵 패턴", d: "W 이중바닥이나 컵앤핸들 모양이 보이는 종목을 골라요.", p: "바닥을 다지고 막 올라가려는 모양새예요." }
+    "ex:pat": { t: "W/컵 패턴", d: "W 이중바닥이나 컵앤핸들 모양이 보이는 종목을 골라요.", p: "바닥을 다지고 막 올라가려는 모양새예요." },
+    regimeBar: { t: "🎯 시황 프리셋 (v9)", d: "지금 시장 상황에 맞는 필터 조합을 버튼 하나로 켜 주는 기능이에요. 버튼을 누르면 보유 제외·거장 엄선 스위치, 탭, 자산 구분, 세부 필터가 한꺼번에 바뀌어요.", p: "금색으로 켜진 버튼이 지금 적용 중인 프리셋이에요. 그 뒤에 필터를 손으로 하나라도 바꾸면 금색 표시가 사라져요." },
+    presetAuto: { t: "🤖 지금 장세 자동", d: "유동성 레이더 점수 · 크래시 위험지수 · Shadow v2 · VIX · SPY 150일선 이격을 읽어 오늘 장세를 상승장 / 조정·눌림목 / 공포·급락 중 하나로 판단하고, 그에 맞는 프리셋을 바로 적용해요.", p: "버튼 옆 배지에 오늘의 추천(예: 추천 📉 조정·눌림목)이 보이고, 누르면 그 프리셋이 켜져요." },
+    presetBull: { t: "📈 상승장 프리셋", d: "보유 종목 제외 + 🛡️ 거장 엄선 ON + 과열 제외 + ⚡ 크로스 직전 탭을 켜요. 상승 추세가 건강할 때 힘 있는 후보만 골라요.", p: "자동 판단 조건: 크래시 위험 < 35 · Shadow v2 < 50 · VIX < 18 · 유동성 ≥ 45 · SPY 150일선 위(≥ 0%)." },
+    presetPullback: { t: "📉 조정·눌림목 프리셋", d: "보유 종목 제외 + 150·300 이평선 근접(±5%) + ▲ 지지 + 과열 제외 + 상승 다이버전스 + ⚡ 크로스 직전 탭을 켜요. 지수가 눌렸을 때 이평선이 받쳐 주는 자리만 골라요.", p: "급락은 아니지만 상승장 조건(유동성 ≥ 45 · SPY 150일선 위)이 아직 안 된 장세의 기본 추천이에요." },
+    presetCrash: { t: "🚨 공포·급락 프리셋", d: "보유 종목까지 포함하고 전체 탭에서 150·300 이평선 근접 + ▲ 지지 + 과열 제외만 남겨요. 급락장에서 내 보유 종목의 지지선과 바닥 후보를 넓게 봐요.", p: "자동 판단 조건: 크래시 위험 ≥ 60 · Shadow v2 ≥ 65 · VIX ≥ 28 · SPY 150일선 −5% 이하 · 유동성 < 30 중 하나라도 해당할 때." },
+    regimeStatus: { t: "오늘 시황 줄 (실시간 거시 요약)", d: "유동성 레이더 점수·등급, 크래시 위험지수(0~100), Shadow v2 점수·등급, VIX, SPY의 150일선 이격(%), 그리고 추천 프리셋을 한 줄로 보여 줘요.", p: "판단 규칙 — 🚨 공포·급락: 크래시 ≥ 60 또는 Shadow v2 ≥ 65 또는 VIX ≥ 28 또는 SPY 150일선 ≤ −5% 또는 유동성 < 30 · 📈 상승장: 급락 아님 + 크래시 < 35 + Shadow v2 < 50 + VIX < 18 + 유동성 ≥ 45 + SPY 150일선 ≥ 0% · 📉 조정·눌림목: 그 외." }
   };
   function helpAttr(key) {
     var h = HELP[key]; if (!h) return "";
@@ -97,8 +103,20 @@
     bt: null, btLoading: false,
     cur: null, detail: null, detailT: null,
     /* 📘 v8: 설명 모드 · 세부 필터 서랍(기본 접힘) */
-    guide: false, drawer: false, drawerSaved: false, helpSel: null
+    guide: false, drawer: false, drawerSaved: false, helpSel: null,
+    /* 🎯 v9: 시황 자동 프리셋 — regime(data.json) · 실시간 보정값 · 적용 중인 프리셋(auto|bull|pullback|crash|null) */
+    regime: null, regimeLive: null, preset: null
   };
+  var PRESET_EX_KEYS = ["s2", "rvol", "vcp", "cool", "wk", "bb", "div", "obv", "pat"];
+  var PRESET_DEFS = {
+    bull: { lb: "📈 상승장", exclHeld: true, master: true, tab: "imminent", assetMode: "all", near: false, side: null, ex: { cool: true } },
+    pullback: { lb: "📉 조정·눌림목", exclHeld: true, master: false, tab: "imminent", assetMode: "all", near: true, side: "up", ex: { cool: true, div: true } },
+    crash: { lb: "🚨 공포·급락", exclHeld: false, master: false, tab: "all", assetMode: "all", near: true, side: "up", ex: { cool: true } }
+  };
+  var REGIME_LABEL = { bull: "📈 상승장", pullback: "📉 조정·눌림목", crash: "🚨 공포·급락" };
+  var REGIME_HELP = { auto: "presetAuto", bull: "presetBull", pullback: "presetPullback", crash: "presetCrash" };
+  var LIQ_URL = "https://tommyoon007.github.io/liquidity-radar/data/liquidity.json";
+  var CRASH_URL = "https://tommyoon007.github.io/market-crash-alert/data.json";
   // 📌 v7 상단 고정 ETF 바로가기 (지수·대표 ETF)
   var PIN_ETFS = ["SPY", "QQQ", "IWM", "DIA", "SMH", "TLT", "GLD"];
   // 🛡️ 거장 엄선(기본 ON): Stage 2 상승 추세 + 비과열 + ADX ≥ 15 (횡보 제외)
@@ -286,6 +304,131 @@
     $("filterDrawer").hidden = !S.drawer;
   }
 
+  /* ───────── 🎯 v9 시황 자동 프리셋 ─────────
+     규칙(서버 scripts/regime.py 와 동일):
+       crash    = crash_score ≥ 60 OR shadow_score ≥ 65 OR vix ≥ 28 OR spy_ma150_pct ≤ −5 OR liquidity_score < 30
+       bull     = NOT crash AND crash < 35 AND shadow < 50 AND vix < 18 AND liquidity ≥ 45 AND spy_ma150_pct ≥ 0
+       pullback = 그 외 */
+  function classifyRegime(m) {
+    if (!m) return null;
+    function fin(v) { return typeof v === "number" && isFinite(v); }
+    var cs = m.crash_score, sh = m.shadow_score, vx = m.vix, spy = m.spy_ma150_pct, liq = m.liquidity_score;
+    if ((fin(cs) && cs >= 60) || (fin(sh) && sh >= 65) || (fin(vx) && vx >= 28) || (fin(spy) && spy <= -5) || (fin(liq) && liq < 30)) return "crash";
+    if (fin(cs) && cs < 35 && fin(sh) && sh < 50 && fin(vx) && vx < 18 && fin(liq) && liq >= 45 && fin(spy) && spy >= 0) return "bull";
+    return "pullback";
+  }
+  function macroNow() {
+    var base = S.regime || {}, live = S.regimeLive || {}, m = {}, k;
+    for (k in base) m[k] = base[k];
+    for (k in live) { if (live[k] != null) m[k] = live[k]; }
+    return m;
+  }
+  function currentRegimeKey() {
+    var m = macroNow();
+    if (m.crash_score == null && m.liquidity_score == null && m.vix == null && m.shadow_score == null) return null;
+    return classifyRegime(m);
+  }
+  function rfmt(v, nd) {
+    if (v == null || !isFinite(Number(v))) return "—";
+    return Number(v).toFixed(nd).replace("-", "−");
+  }
+  function regimeStatusHTML() {
+    var m = macroNow();
+    var key = currentRegimeKey();
+    if (!key) {
+      return '<div class="rg-status na"' + helpAttr("regimeStatus") + '>오늘 시황: 거시 데이터를 불러오는 중…</div>';
+    }
+    var parts = [];
+    parts.push("유동성 " + esc(m.liquidity_regime || "—") + "(" + rfmt(m.liquidity_score, 1) + ")");
+    parts.push("크래시 " + rfmt(m.crash_score, 0));
+    parts.push("Shadow v2 " + esc(m.shadow_label || "—") + "(" + rfmt(m.shadow_score, 1) + ")");
+    parts.push("VIX " + rfmt(m.vix, 2));
+    parts.push("SPY150 " + rfmt(m.spy_ma150_pct, 2) + "%");
+    var h = '<div class="rg-status"' + helpAttr("regimeStatus") + ' title="' + esc(((S.regime && S.regime.as_of) || "") + (S.regimeLive && S.regimeLive.live_at ? " · 유동성 실시간 " + S.regimeLive.live_at : "")) + '"><span class="rg-st-t">오늘 시황:</span> ' + parts.join(" · ") +
+      ' <span class="rg-rec">→ 추천: <b>' + REGIME_LABEL[key] + '</b></span></div>';
+    return h;
+  }
+  function renderRegimeBar() {
+    var el = $("regimeBar"); if (!el) return;
+    var key = currentRegimeKey();
+    var recLb = key ? REGIME_LABEL[key] : null;
+    var autoOn = S.preset === "auto";
+    var h = '<div class="rg-top">' +
+      '<span class="rg-title"' + helpAttr("regimeBar") + '>🎯 시황 프리셋</span>' +
+      '<button type="button" class="rg-btn auto' + (autoOn ? " on" : "") + '" data-preset="auto"' + helpAttr(REGIME_HELP.auto) + '>' +
+        '<span class="rg-at">🤖 지금 장세 자동</span>' +
+        (recLb ? '<span class="rg-badge">' + (autoOn ? '적용 중 · ' : '추천 ') + recLb + '</span>'
+               : '<span class="rg-badge na">불러오는 중</span>') +
+      '</button>' +
+      '</div>' +
+      '<div class="rg-pills">' +
+        ['bull', 'pullback', 'crash'].map(function (k) {
+          return '<button type="button" class="rg-btn' + (S.preset === k ? " on" : "") + '" data-preset="' + k + '"' + helpAttr(REGIME_HELP[k]) + '>' + PRESET_DEFS[k].lb + '</button>';
+        }).join("") +
+      '</div>' +
+      regimeStatusHTML();
+    el.innerHTML = h;
+  }
+  function syncSwitchDom() {
+    var th = $("toggleHeld");
+    if (th) { th.checked = S.exclHeld; var sw = th.closest(".switch"); if (sw) sw.classList.toggle("on", S.exclHeld); }
+    var tm = $("toggleMaster");
+    if (tm) { tm.checked = S.master; var sw2 = tm.closest(".switch"); if (sw2) sw2.classList.toggle("on", S.master); }
+  }
+  function applyPreset(id) {
+    var key = id === "auto" ? currentRegimeKey() : id;
+    if (!key || !PRESET_DEFS[key]) { toast("시황 데이터를 아직 불러오지 못했습니다"); return; }
+    var p = PRESET_DEFS[key], i;
+    S.exclHeld = p.exclHeld; S.master = p.master; S.tab = p.tab; S.assetMode = p.assetMode;
+    S.near = p.near; S.side = p.side;
+    for (i = 0; i < PRESET_EX_KEYS.length; i++) { var k = PRESET_EX_KEYS[i]; S.ex[k] = !!p.ex[k]; }
+    S.preset = id;
+    syncSwitchDom();
+    renderTabs(); render();
+    var nm = key === "bull" ? "📈 상승장" : key === "pullback" ? "📉 조정·눌림목" : "🚨 공포·급락";
+    toast((id === "auto" ? "🤖 지금 장세 자동 → " : "") + nm + " 프리셋 적용");
+  }
+  function refreshRegimeLive() {
+    if (MINI || typeof fetch !== "function") return;
+    if (refreshRegimeLive._busy) return;
+    refreshRegimeLive._busy = true;
+    function getJ(u, ms) {
+      return new Promise(function (res, rej) {
+        var done = false;
+        var t = setTimeout(function () { if (!done) { done = true; rej(new Error("timeout")); } }, ms);
+        fetch(u, { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error("http"); return r.json(); })
+          .then(function (j) { if (!done) { done = true; clearTimeout(t); res(j); } })
+          .catch(function (e) { if (!done) { done = true; clearTimeout(t); rej(e); } });
+      });
+    }
+    // 가벼운 유동성 JSON(약 27KB gz)은 매번 새로 읽고, 무거운 크래시 JSON(약 222KB gz)은
+    // data.json 의 regime 이 6시간 넘게 묵었을 때만 읽는다(모바일 데이터 절약).
+    getJ(LIQ_URL, 6000).then(function (liq) {
+      var ov = (liq && liq.overall) || {};
+      if (ov.score != null) {
+        S.regimeLive = S.regimeLive || {};
+        S.regimeLive.liquidity_score = Number(ov.score);
+        if (ov.label) S.regimeLive.liquidity_regime = ov.label;
+        S.regimeLive.live_at = kstNow();
+        renderRegimeBar();
+      }
+    }).catch(function () {}).then(function () {
+      var ts = Date.parse(String((S.regime && S.regime.as_of) || "").replace(" ", "T").replace(" KST", "+09:00"));
+      if (!isFinite(ts) || (Date.now() - ts) <= 6 * 3600 * 1000) return null;
+      return getJ(CRASH_URL, 9000).then(function (cd) {
+        var sv = (cd && cd.shadowV2) || {};
+        S.regimeLive = S.regimeLive || {};
+        if (sv.score != null) { S.regimeLive.shadow_score = Number(sv.score); if (sv.zone) S.regimeLive.shadow_label = sv.zone; }
+        try {
+          var obs = (cd.data && cd.data.VIXCLS && cd.data.VIXCLS.observations) || [], best = null;
+          for (var i = 0; i < obs.length; i++) { if (obs[i] && obs[i][1] != null && (!best || String(obs[i][0]) > String(best[0]))) best = obs[i]; }
+          if (best) S.regimeLive.vix = Number(best[1]);
+        } catch (e) { /* ignore */ }
+        renderRegimeBar();
+      }).catch(function () {});
+    }).then(function () { refreshRegimeLive._busy = false; });
+  }
+
   /* ───────── 필터/정렬 ───────── */
   function beatCount(r) { return (r.im || 0) + (r.cr || 0); }
   function nearCount(r) { var n = 0, i; for (i = 0; i < 4; i++) { if (r.m && r.m[i] != null && Math.abs(r.m[i]) <= 5) n++; } return n; }
@@ -441,6 +584,7 @@
     var list = filtered();
     renderMeta();
     renderPinBar();
+    renderRegimeBar();
     var heldN = 0;
     if (S.exclHeld) heldN = S.stocks.filter(function (r) { return r.h === 1 || S.held[r.t]; }).length;
     var exN = 0; for (var ek in S.ex) { if (S.ex[ek]) exN++; }
@@ -460,12 +604,22 @@
       emptyEl.hidden = true; emptyEl.innerHTML = "";
     } else {
       emptyEl.hidden = false;
+      var ehtml = "";
       if (S.master) {
-        emptyEl.innerHTML = '<div class="empty-t">🛡️ 거장 엄선 <b>0종목</b> — 지금은 Stage 2 상승 추세 · 비과열 · ADX≥15를 모두 만족하는 종목이 없습니다.</div>' +
+        ehtml += '<div class="empty-t">🛡️ 거장 엄선 <b>0종목</b> — 지금은 Stage 2 상승 추세 · 비과열 · ADX≥15를 모두 만족하는 종목이 없습니다.</div>' +
           '<button class="chip ex on" type="button" data-act="master-off">전체 보기 (거장 필터 끄기)</button>';
       } else {
-        emptyEl.innerHTML = S.tab === "perfect" ? "지금 4박자 만점 종목이 없습니다. 다른 탭을 눌러 보세요." : "조건에 맞는 종목이 없습니다. 필터를 풀어 보세요.";
+        ehtml += '<div class="empty-t">' + (S.tab === "perfect" ? "지금 4박자 만점 종목이 없습니다. 다른 탭을 눌러 보세요." : "조건에 맞는 종목이 없습니다. 필터를 풀어 보세요.") + '</div>';
       }
+      if (S.preset) {
+        var acts = [];
+        if (S.ex.div) acts.push('<button class="chip ex on" type="button" data-act="div-off">상승 다이버전스 끄기</button>');
+        if (S.tab !== "all") acts.push('<button class="chip ex on" type="button" data-act="tab-all">전체 탭으로 보기</button>');
+        if (S.exclHeld) acts.push('<button class="chip ex on" type="button" data-act="held-in">보유 종목 포함</button>');
+        if (S.ex.cool) acts.push('<button class="chip ex on" type="button" data-act="cool-off">과열 제외 끄기</button>');
+        if (acts.length) ehtml += '<div class="empty-acts">' + acts.join("") + '</div>';
+      }
+      emptyEl.innerHTML = ehtml;
     }
   }
 
@@ -547,11 +701,13 @@
   function setData(d, partial) {
     if (!d) return;
     if (d.meta) S.meta = d.meta;
+    if (d.regime) S.regime = d.regime;
     if (Array.isArray(d.stocks)) S.stocks = d.stocks;
     S.partial = !!partial;
     S.held = {};
     ((S.meta && S.meta.held) || []).forEach(function (t) { S.held[t] = 1; });
     renderMeta(); renderTabs(); render();
+    try { refreshRegimeLive(); } catch (e) { /* ignore */ }
   }
 
   function loadAll() {
@@ -561,6 +717,7 @@
       function page(from) {
         return fetch("api/all?from=" + from + "&to=" + (from + 400), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (pg) {
           if (pg.meta) meta0 = pg.meta;
+          if (pg.regime) S.regime = pg.regime;
           if (Array.isArray(pg.stocks)) acc = acc.concat(pg.stocks);
           total0 = pg.total != null ? pg.total : acc.length;
           var nextFrom = pg.to != null ? pg.to : (from + (pg.stocks ? pg.stocks.length : 0));
@@ -1081,7 +1238,7 @@
   function bind() {
     $("tabs").addEventListener("click", function (e) {
       var b = e.target.closest("[data-tab]"); if (!b) return;
-      S.tab = b.getAttribute("data-tab"); renderTabs(); render();
+      S.tab = b.getAttribute("data-tab"); S.preset = null; renderTabs(); render();
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
     function applyFilterClick(e) {
@@ -1090,11 +1247,13 @@
       if (f.indexOf("asset:") === 0) {
         S.assetMode = f.slice(6);
         if (S.assetMode === "etf") S.tab = "all";   // ETF만 → 탭 제한 풀고 ETF 30종목 전체 보기
+        S.preset = null;
         renderTabs(); render();
         return;
       }
       if (f === "near") S.near = !S.near;
       else S.side = (S.side === f ? null : f);
+      S.preset = null;
       renderTabs(); render();
     }
     var fbar = $("filterBar");
@@ -1108,10 +1267,17 @@
       if (b) {
         var k = b.getAttribute("data-ex");
         S.ex[k] = !S.ex[k];
+        S.preset = null;
         renderTabs(); render();
         return;
       }
       applyFilterClick(e);
+    });
+    /* 🎯 v9 시황 프리셋 버튼 */
+    var rb0 = $("regimeBar");
+    if (rb0) rb0.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-preset]"); if (!b) return;
+      applyPreset(b.getAttribute("data-preset"));
     });
     var pb0 = $("pinBar");
     if (pb0) pb0.addEventListener("click", function (e) {
@@ -1145,22 +1311,29 @@
     }, true);
     $("toggleHeld").addEventListener("change", function (e) {
       S.exclHeld = e.target.checked;
+      S.preset = null;
       e.target.closest(".switch").classList.toggle("on", S.exclHeld);
       render();
     });
     var tm = $("toggleMaster");
     if (tm) tm.addEventListener("change", function (e) {
       S.master = e.target.checked;
+      S.preset = null;
       e.target.closest(".switch").classList.toggle("on", S.master);
       render();
     });
     $("empty").addEventListener("click", function (e) {
-      var b = e.target.closest("[data-act='master-off']"); if (!b) return;
-      S.master = false;
-      for (var k in S.ex) S.ex[k] = false;
-      var cb = $("toggleMaster"); if (cb) cb.checked = false;
-      var swm = $("swMaster"); if (swm) swm.classList.remove("on");
-      renderTabs(); render();
+      var b = e.target.closest("[data-act]"); if (!b) return;
+      var act = b.getAttribute("data-act");
+      if (act === "master-off") {
+        S.master = false;
+        for (var k in S.ex) S.ex[k] = false;
+      } else if (act === "div-off") S.ex.div = false;
+      else if (act === "tab-all") S.tab = "all";
+      else if (act === "held-in") S.exclHeld = false;
+      else if (act === "cool-off") S.ex.cool = false;
+      S.preset = null;
+      syncSwitchDom(); renderTabs(); render();
     });
     var qi = null;
     $("searchInput").addEventListener("input", function (e) {
@@ -1206,6 +1379,7 @@
       if (window.initialData) {
         var d = window.initialData;
         if (d.meta) S.meta = d.meta;
+        if (d.regime) S.regime = d.regime;
         S.held = {}; ((S.meta && S.meta.held) || []).forEach(function (t) { S.held[t] = 1; });
         S.stocks = d.top || d.stocks || [];
         S.partial = true;

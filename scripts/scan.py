@@ -35,6 +35,8 @@ import numpy as np
 import pandas as pd
 import yfinance as yf
 
+from regime import RULE_TEXT as REGIME_RULE_TEXT, build_regime as build_regime_v9
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 DATA = os.path.join(ROOT, "data")
@@ -1176,6 +1178,25 @@ def main():
         "obv_acc": sum(1 for r in stocks if r.get("obv_acc") == 1),
         "chart_pat": sum(1 for r in stocks if r.get("chart_pat")),
     }
+    # 🎯 v9 시황 자동 프리셋 — 유동성 레이더 · 크래시 위험지수 · Shadow v2 · VIX · SPY 150일선 이격
+    #    외부 JSON 이 하나라도 안 받아지면 직전 regime 값으로 폴백하고, 실패해도 스캔은 그대로 저장한다.
+    prev_regime = None
+    try:
+        with open(os.path.join(DATA, "data.json"), encoding="utf-8") as f:
+            prev_regime = (json.load(f) or {}).get("regime")
+    except Exception:  # noqa: BLE001
+        prev_regime = None
+    spy_row = next((r for r in stocks if r.get("t") == "SPY"), None)
+    try:
+        regime = build_regime_v9(spy_row.get("p") if spy_row else None,
+                                 (spy_row.get("m") or [None])[0] if spy_row else None,
+                                 prev=prev_regime, log=print)
+    except Exception as e:  # noqa: BLE001
+        print(f"  ! regime build failed (ignored, prev kept): {e}", file=sys.stderr)
+        regime = prev_regime
+    if regime:
+        print("regime:", regime.get("key"), "·", regime.get("summary"))
+
     payload = {
         "meta": {
             "app": "🏝️ 보물섬",
@@ -1198,6 +1219,7 @@ def main():
                 "note": "ETF 는 asset=etf · etf_grp(index|sector|macro) · ETF 모드에서는 거장 엄선·보유 제외를 적용하지 않는다 · 백테스트(data/backtest.json)는 개별주 유니버스만",
             },
             "counts": counts,
+            "regime_rule": REGIME_RULE_TEXT,
             "source": "Yahoo Finance 일봉 (yfinance, 8년)",
             "formula": "삼성증권 MPOP 공식 역검증 — ADX/PDI/MDI EMA14 · Sto %K(10,5) EMA5/%D EMA5 · RSI(14) 커틀러+Signal EMA6 · MACD(12,26)+Signal EMA9",
             "criteria": {
@@ -1250,6 +1272,7 @@ def main():
                 "chart_pat": "v6 · 피벗 기반 W 이중바닥 / CUP 컵앤핸들 프록시 (chart_pat 'W'/'CUP')",
             },
         },
+        "regime": regime,
         "stocks": stocks,
     }
     os.makedirs(DATA, exist_ok=True)

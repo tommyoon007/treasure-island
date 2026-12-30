@@ -185,7 +185,7 @@ def meta_for(meta, source):
 def load():
     d, src = get_data()
     stocks = d.get("stocks") or []
-    return jsonify(meta=meta_for(d.get("meta"), src), top=stocks[:LOAD_TOP], total=len(stocks), partial=True)
+    return jsonify(meta=meta_for(d.get("meta"), src), regime=d.get("regime"), top=stocks[:LOAD_TOP], total=len(stocks), partial=True)
 
 
 @app.get("/api/all")
@@ -199,7 +199,7 @@ def all_stocks():
     to = max(frm, min(to, frm + ALL_PAGE))
     d, src = get_data()
     stocks = d.get("stocks") or []
-    return jsonify(meta=meta_for(d.get("meta"), src), stocks=stocks[frm:to], total=len(stocks), **{"from": frm, "to": min(to, len(stocks))})
+    return jsonify(meta=meta_for(d.get("meta"), src), regime=d.get("regime"), stocks=stocks[frm:to], total=len(stocks), **{"from": frm, "to": min(to, len(stocks))})
 
 
 @app.get("/api/detail")
@@ -284,7 +284,7 @@ def main():
             det[s["t"]] = json.load(open(os.path.join(ROOT, "data", "detail", s["t"] + ".json"), encoding="utf-8"))
         except Exception:  # noqa: BLE001
             pass
-    bundle_obj = {"meta": meta, "stocks": stocks}
+    bundle_obj = {"meta": meta, "stocks": stocks, "regime": data.get("regime")}
 
     # ── index.html ──
     out = html
