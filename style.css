@@ -17,12 +17,12 @@
   --good: #3ddb9f;
   --bad: #ff6b7a;
   --info: #4cc4fa;
-  /* 상태 칩 4색 — 채도 ~52~60% (돌파=빨강 H355 S58 · 직전=주황 H28 S62 · 상승=에메랄드 H140 S50 · 관망=슬레이트 H210 S12) */
-  --st0-fill: #7b8798; --st0-bg: hsla(210, 12%, 52%, 0.22); --st0-tx: #c3cbd5; --st0-bd: hsla(210, 12%, 52%, 0.42);
-  --st1-fill: hsl(28, 62%, 58%); --st1-bg: hsla(28, 62%, 58%, 0.22); --st1-tx: hsl(28, 64%, 84%); --st1-bd: hsla(28, 62%, 58%, 0.55);
-  --st2-fill: hsl(355, 58%, 58%); --st2-bg: hsla(355, 58%, 58%, 0.24); --st2-tx: hsl(355, 60%, 84%); --st2-bd: hsla(355, 58%, 58%, 0.55);
-  --st3-fill: hsl(140, 50%, 50%); --st3-bg: hsla(140, 50%, 48%, 0.22); --st3-tx: hsl(140, 50%, 82%); --st3-bd: hsla(140, 50%, 48%, 0.50);
-  --c0: hsl(28, 62%, 60%);
+  /* 상태 칩 4색 — 채도 상향 (돌파=빨강 H355 S82 · 직전=주황 H28 S88 · 상승=에메랄드 H145 S68 · 관망=슬레이트 H210 S18) */
+  --st0-fill: hsl(210, 18%, 55%); --st0-bg: hsla(210, 18%, 55%, 0.22); --st0-tx: hsl(210, 30%, 86%); --st0-bd: hsla(210, 18%, 55%, 0.50);
+  --st1-fill: hsl(28, 88%, 58%); --st1-bg: hsla(28, 88%, 58%, 0.22); --st1-tx: hsl(28, 96%, 84%); --st1-bd: hsla(28, 88%, 58%, 0.58);
+  --st2-fill: hsl(355, 82%, 60%); --st2-bg: hsla(355, 82%, 60%, 0.24); --st2-tx: hsl(355, 92%, 86%); --st2-bd: hsla(355, 82%, 60%, 0.60);
+  --st3-fill: hsl(145, 68%, 50%); --st3-bg: hsla(145, 68%, 48%, 0.22); --st3-tx: hsl(145, 70%, 84%); --st3-bd: hsla(145, 68%, 48%, 0.55);
+  --c0: hsl(28, 90%, 58%);
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --sans: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
