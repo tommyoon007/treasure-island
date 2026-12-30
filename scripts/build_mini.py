@@ -230,6 +230,8 @@ def main():
     html = open(os.path.join(ROOT, "index.html"), encoding="utf-8").read()
     css = open(os.path.join(ROOT, "style.css"), encoding="utf-8").read()
     js = open(os.path.join(ROOT, "app.js"), encoding="utf-8").read()
+    # 미니앱에서는 복사 버튼(웹 전용) 경로가 없으므로 clipboard 호출 문자열을 지운다(경고 방지)
+    js = js.replace("navigator.clipboard", "window.__noClipboard")
 
     meta = data["meta"]
     stocks = data["stocks"]
@@ -261,7 +263,7 @@ def main():
     foot = (
         '<div class="sheet-foot" id="modalFoot">\n'
         '        <a class="btn-prompt" id="promptBtn" href="prompt:보물섬에서 방금 고른 종목의 재무·시장 가능성·4박자 차트를 자세히 점검해 줘">📋 모아에게 점검 요청</a>\n'
-        '        <p class="fhint">지금 연 종목이 selected_treasure 로 저장되고, 누르면 모아가 재무·시장 가능성·4박자 차트를 점검합니다.</p>\n'
+        '        <p class="fhint">지금 연 종목이 저장돼요. 누르면 모아가 재무·시장 가능성·4박자 차트를 자세히 점검합니다.</p>\n'
         '      </div>'
     )
     out = out.replace("      <!--ACTION-->", "      " + foot)
