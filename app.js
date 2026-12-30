@@ -83,7 +83,11 @@
     presetBull: { t: "📈 상승장 프리셋", d: "보유 종목 제외 + 🛡️ 거장 엄선 ON + 과열 제외 + ⚡ 크로스 직전 탭을 켜요. 상승 추세가 건강할 때 힘 있는 후보만 골라요.", p: "자동 판단 조건: 크래시 위험 < 35 · Shadow v2 < 50 · VIX < 18 · 유동성 ≥ 45 · SPY 150일선 위(≥ 0%)." },
     presetPullback: { t: "📉 조정·눌림목 프리셋", d: "보유 종목 제외 + 150·300 이평선 근접(±5%) + ▲ 지지 + 과열 제외 + 상승 다이버전스 + ⚡ 크로스 직전 탭을 켜요. 지수가 눌렸을 때 이평선이 받쳐 주는 자리만 골라요.", p: "급락은 아니지만 상승장 조건(유동성 ≥ 45 · SPY 150일선 위)이 아직 안 된 장세의 기본 추천이에요." },
     presetCrash: { t: "🚨 공포·급락 프리셋", d: "보유 종목까지 포함하고 전체 탭에서 150·300 이평선 근접 + ▲ 지지 + 과열 제외만 남겨요. 급락장에서 내 보유 종목의 지지선과 바닥 후보를 넓게 봐요.", p: "자동 판단 조건: 크래시 위험 ≥ 60 · Shadow v2 ≥ 65 · VIX ≥ 28 · SPY 150일선 −5% 이하 · 유동성 < 30 중 하나라도 해당할 때." },
-    regimeStatus: { t: "오늘 시황 줄 (실시간 거시 요약)", d: "유동성 레이더 점수·등급, 크래시 위험지수(0~100), Shadow v2 점수·등급, VIX, SPY의 150일선 이격(%), 그리고 추천 프리셋을 한 줄로 보여 줘요.", p: "판단 규칙 — 🚨 공포·급락: 크래시 ≥ 60 또는 Shadow v2 ≥ 65 또는 VIX ≥ 28 또는 SPY 150일선 ≤ −5% 또는 유동성 < 30 · 📈 상승장: 급락 아님 + 크래시 < 35 + Shadow v2 < 50 + VIX < 18 + 유동성 ≥ 45 + SPY 150일선 ≥ 0% · 📉 조정·눌림목: 그 외." }
+    regimeStatus: { t: "오늘 시황 줄 (실시간 거시 요약)", d: "유동성 레이더 점수·등급, 크래시 위험지수(0~100), Shadow v2 점수·등급, VIX, SPY의 150일선 이격(%), 그리고 추천 프리셋을 한 줄로 보여 줘요.", p: "판단 규칙 — 🚨 공포·급락: 크래시 ≥ 60 또는 Shadow v2 ≥ 65 또는 VIX ≥ 28 또는 SPY 150일선 ≤ −5% 또는 유동성 < 30 · 📈 상승장: 급락 아님 + 크래시 < 35 + Shadow v2 < 50 + VIX < 18 + 유동성 ≥ 45 + SPY 150일선 ≥ 0% · 📉 조정·눌림목: 그 외." },
+    /* 🏆 v10: TOP 5만 · 정렬 · 손익비(R:R) 초보자 설명 */
+    top5: { t: "🏆 TOP 5만", d: "지금 필터와 정렬을 적용한 목록에서 맨 위 5종목만 보여 줘요. 후보가 많이 잡힐 때 앞 5개만 빠르게 훑어볼 때 써요.", p: "다시 누르면 전체 목록으로 돌아와요. 시황 프리셋·필터·검색을 바꿔도 이 설정은 그대로 유지돼요." },
+    sort: { t: "정렬 (점수·손익비·근접도)", d: "목록 순서를 바꿔요. 점수순 = 보물 점수가 높은 순 · 손익비순 = 1원 위험으로 버는 돈(R:R)이 큰 순 · 근접도순 = 150·300 이평선에 가장 가까운 순이에요.", p: "금색으로 켜진 버튼이 지금 적용 중인 정렬이에요. 🏆 TOP 5만과 함께 쓰면 그 정렬의 상위 5종목만 보여요." },
+    rr: { t: "손익비 (R:R)", d: "1원 잃을 각오로 들어갔을 때 몇 원 벌 수 있는지 보여 줘요 (손절까지 −1 vs 전고점 목표까지 +N).", p: "보통 1:2 이상 괜찮고 1:3 이상이면 알짜 자리예요. 1:10 이상처럼 너무 큰 건 목표까지 오래 걸릴 수 있어요." }
   };
   function helpAttr(key) {
     var h = HELP[key]; if (!h) return "";
@@ -105,8 +109,15 @@
     /* 📘 v8: 설명 모드 · 세부 필터 서랍(기본 접힘) */
     guide: false, drawer: false, drawerSaved: false, helpSel: null,
     /* 🎯 v9: 시황 자동 프리셋 — regime(data.json) · 실시간 보정값 · 적용 중인 프리셋(auto|bull|pullback|crash|null) */
-    regime: null, regimeLive: null, preset: null
+    regime: null, regimeLive: null, preset: null,
+    /* 🏆 v10: TOP 5만 토글(기본 OFF) · 정렬(score|rr|near, 기본 score) */
+    top5: false, sort: "score"
   };
+  var SORTS = [
+    { k: "score", lb: "점수순" },
+    { k: "rr", lb: "손익비순" },
+    { k: "near", lb: "근접도순" }
+  ];
   var PRESET_EX_KEYS = ["s2", "rvol", "vcp", "cool", "wk", "bb", "div", "obv", "pat"];
   var PRESET_DEFS = {
     bull: { lb: "📈 상승장", exclHeld: true, master: true, tab: "imminent", assetMode: "all", near: false, side: null, ex: { cool: true } },
@@ -462,10 +473,31 @@
       if (q && r.t.indexOf(q) !== 0 && r.n.toUpperCase().indexOf(q) === -1) return false;
       return true;
     });
-    if (S.tab === "crossed" || S.tab === "perfect") {
-      out = out.slice().sort(function (a, b) { return (b.sc - a.sc) || (beatCount(b) - beatCount(a)) || a.t.localeCompare(b.t); });
+    return sortList(out);
+  }
+  function minAbsM(r) {
+    var best = null;
+    if (r.m) { for (var i = 0; i < 4; i++) { var v = r.m[i]; if (v != null && isFinite(v)) { var a = Math.abs(v); if (best == null || a < best) best = a; } } }
+    return best;
+  }
+  function rrNum(r) { return (r.rr != null && isFinite(r.rr) && Number(r.rr) > 0) ? Number(r.rr) : -1; }
+  /* 🏆 v10 정렬 — score: sc↓·beatCount↓·ticker↑(기존 동작 그대로) · rr: R:R↓(누락·0 이하 맨 뒤) · near: 150·300 근접도 |pct| 최소↑(값 없으면 맨 뒤) */
+  function sortList(out) {
+    var mode = S.sort || "score";
+    var arr = out.slice();
+    if (mode === "rr") {
+      return arr.sort(function (a, b) {
+        return (rrNum(b) - rrNum(a)) || (b.sc - a.sc) || a.t.localeCompare(b.t);
+      });
     }
-    return out;
+    if (mode === "near") {
+      return arr.sort(function (a, b) {
+        var am = minAbsM(a), bm = minAbsM(b);
+        var av = am == null ? Infinity : am, bv = bm == null ? Infinity : bm;
+        return (av - bv) || (b.sc - a.sc) || a.t.localeCompare(b.t);
+      });
+    }
+    return arr.sort(function (a, b) { return (b.sc - a.sc) || (beatCount(b) - beatCount(a)) || a.t.localeCompare(b.t); });
   }
 
   /* ───────── 카드 ───────── */
@@ -544,7 +576,7 @@
     if (r.rvol != null) out.push('<span class="xb' + (r.rvol >= 1.5 ? " vol" : (r.rvol < 1 ? " dim" : "")) + '" title="RVOL = 거래량 ÷ 직전 20거래일 평균' + (S.meta && S.meta.intraday ? " (장중 부분 거래량)" : "") + '">RVOL ' + Number(r.rvol).toFixed(1) + 'x</span>');
     if (r.vcp === 1) out.push('<span class="xb vcp" title="VCP 압축 — 최근 10일 변동폭 < 직전 30일×0.50 · 10일 폭 < 8% · 거래량 15% 이상 감소">VCP</span>');
     if (r.wk_bull != null) out.push('<span class="xb' + (r.wk_bull >= 3 ? " wk" : (r.wk_bull <= 1 ? " dim" : "")) + '" title="주봉(W-FRI) 4박자 중 강세 개수 (3~4 = 큰 파도 상승)">주봉 ' + r.wk_bull + '/4</span>');
-    if (r.rr != null) out.push('<span class="xb' + (r.rr >= 2 ? " rr" : "") + '" title="손익비 R:R = (목표−현재) ÷ (현재−손절)">R:R ' + fmtRR(r.rr) + '</span>');
+    if (r.rr != null) out.push('<span class="xb' + (r.rr >= 2 ? " rr" : "") + '"' + helpAttr("rr") + ' title="손익비 R:R = (목표−현재) ÷ (현재−손절)">R:R ' + fmtRR(r.rr) + '</span>');
     if (r.bb_squeeze === 1) out.push('<span class="xb v6bb" title="v6 BB 스퀴즈 (John Carter) — 20일 볼린저 밴드 폭이 직전 120거래일의 ' + (r.bb_pctile != null ? r.bb_pctile + '%분위' : '15분위 이하') + ' — 변동성 수축, 확대 준비">BB 스퀴즈' + (r.bb_pctile != null ? ' ' + Math.round(r.bb_pctile) + '%' : '') + '</span>');
     if (r.bull_div === 1) out.push('<span class="xb v6div" title="v6 상승 다이버전스 — 확정 피벗 저점 비교: 가격은 더 낮은(또는 +0.5% 이내) 저점인데 ' + esc(divLabel(r.div_type)) + '는 더 높은 저점">' + esc(divShort(r.div_type)) + '</span>');
     if (r.obv_acc === 1) out.push('<span class="xb v6obv" title="v6 OBV 매집 — OBV 20일 기울기 ' + (r.obv_trend != null ? (r.obv_trend >= 0 ? '+' : '') + r.obv_trend : '—') + ' 배/일 · 20일 위치 ' + (r.obv_pos != null ? Math.round(r.obv_pos) + '%' : '—') + ' — 기관 매집 신호">OBV 매집</span>');
@@ -581,7 +613,9 @@
   }
 
   function render() {
-    var list = filtered();
+    var all = filtered();
+    var totalN = all.length;
+    var list = S.top5 ? all.slice(0, 5) : all;
     renderMeta();
     renderPinBar();
     renderRegimeBar();
@@ -589,15 +623,27 @@
     if (S.exclHeld) heldN = S.stocks.filter(function (r) { return r.h === 1 || S.held[r.t]; }).length;
     var exN = 0; for (var ek in S.ex) { if (S.ex[ek]) exN++; }
     var notes = [];
+    if (S.top5) notes.push("TOP 5");
     if (S.assetMode === "etf") notes.push("ETF만 · 거장·보유 필터 해제");
     else if (S.assetMode === "stock") notes.push("개별주만");
     if (S.exclHeld && S.assetMode !== "etf") notes.push("보유 " + heldN + "종목 제외");
     if (S.master && S.assetMode !== "etf") notes.push("🛡️ 거장 엄선 ON");
     var innN = activeInnerCount();
     if (innN) notes.push("세부 필터 " + innN + "개");
-    var sum = "표시 <b>" + list.length + "</b>종목" + (notes.length ? " <span class=\"sm-cond\">(" + notes.join(" · ") + ")</span>" : "");
+    var sum = S.top5
+      ? "표시 <b>" + list.length + "</b> / " + totalN + " 종목"
+      : "표시 <b>" + list.length + "</b>종목";
+    sum += (notes.length ? " <span class=\"sm-cond\">(" + notes.join(" · ") + ")</span>" : "");
     if (S.partial) sum += " · <span class='loading-inline'>전체 목록 불러오는 중…</span>";
-    $("summary").innerHTML = sum + ' <span class="sl-legend"' + helpAttr("spectrum") + '><i style="background:' + spectrumGradient() + '"></i>게이지 1칸=1단계, 가운데 선이 0(만남·크로스 지점)</span> ' + cmapLegend();
+    /* 🏆 v10: 표시 줄 바로 아래 컴팩트 한 줄 — TOP 5만 토글 + 3방향 정렬 */
+    var tools = '<div class="list-tools" role="group" aria-label="목록 표시·정렬">' +
+      '<button type="button" class="chip top5-btn' + (S.top5 ? " on" : "") + '" data-top5="1" aria-pressed="' + (S.top5 ? "true" : "false") + '"' + helpAttr("top5") + '>🏆 TOP 5만</button>' +
+      '<span class="chip-seg sort-seg" role="group" aria-label="정렬"' + helpAttr("sort") + '>' +
+        SORTS.map(function (x) {
+          return '<button type="button" class="chip seg' + (S.sort === x.k ? " on" : "") + '" data-sort="' + x.k + '" aria-pressed="' + (S.sort === x.k ? "true" : "false") + '">' + x.lb + '</button>';
+        }).join("") +
+      '</span></div>';
+    $("summary").innerHTML = sum + tools + ' <span class="sl-legend"' + helpAttr("spectrum") + '><i style="background:' + spectrumGradient() + '"></i>게이지 1칸=1단계, 가운데 선이 0(만남·크로스 지점)</span> ' + cmapLegend();
     $("list").innerHTML = list.map(cardHTML).join("");
     var emptyEl = $("empty");
     if (list.length) {
@@ -1057,8 +1103,9 @@
     var h = '<div class="risk-box"><div class="rk-grid">';
     h += '<div class="rk"><span class="rk-lb">권장 손절 <i>1.5 ATR</i></span><span class="rk-v dn-c">' + (r.stop != null ? fmtPrice(r.stop) : "—") + '</span><span class="rk-s">' + (stopPct != null ? (stopPct >= 0 ? "+" : "") + stopPct.toFixed(1) + "%" : "") + (r.atr14 != null ? " · ATR " + fmtPrice(r.atr14) : "") + '</span></div>';
     h += '<div class="rk"><span class="rk-lb">목표 <i>전고점 저항</i></span><span class="rk-v up-c">' + (r.target != null ? fmtPrice(r.target) : "—") + '</span><span class="rk-s">' + (tgtPct != null ? (tgtPct >= 0 ? "+" : "") + tgtPct.toFixed(1) + "%" : "") + '</span></div>';
-    h += '<div class="rk"><span class="rk-lb">손익비 <i>R:R</i></span><span class="rk-v' + (r.rr != null && r.rr >= 2 ? " gold" : "") + '">' + fmtRR(r.rr) + '</span><span class="rk-s">' + (r.rr != null ? (r.rr >= 2 ? "2배↑ 양호" : r.rr >= 1 ? "1배↑ 무난" : "1배 미만 불리") : "") + '</span></div>';
+    h += '<div class="rk"' + helpAttr("rr") + '><span class="rk-lb">손익비 <i>R:R</i></span><span class="rk-v' + (r.rr != null && r.rr >= 2 ? " gold" : "") + '">' + fmtRR(r.rr) + '</span><span class="rk-s">' + (r.rr != null ? (r.rr >= 2 ? "2배↑ 양호" : r.rr >= 1 ? "1배↑ 무난" : "1배 미만 불리") : "") + '</span></div>';
     h += '</div>';
+    h += '<div class="rk-help"' + helpAttr("rr") + '><b>손익비 (R:R)</b> — 1원 잃을 각오로 들어갔을 때 몇 원 벌 수 있는지 보여 줘요 (손절까지 −1 vs 전고점 목표까지 +N). 보통 1:2 이상 괜찮고 1:3 이상이면 알짜 자리예요. 1:10 이상처럼 너무 큰 건 목표까지 오래 걸릴 수 있어요.</div>';
     if (r.stage) {
       h += '<div class="rk-line"><b class="xb stg' + r.stage + '">Stage ' + r.stage + ' · ' + STAGES[r.stage].lb + '</b><span>' + esc(STAGES[r.stage].desc) + '</span></div>';
     }
@@ -1278,6 +1325,14 @@
     if (rb0) rb0.addEventListener("click", function (e) {
       var b = e.target.closest("[data-preset]"); if (!b) return;
       applyPreset(b.getAttribute("data-preset"));
+    });
+    /* 🏆 v10: TOP 5만 토글 · 3방향 정렬 (표시 줄 안의 버튼 — render 때마다 다시 그려지므로 위임) */
+    var sumEl = $("summary");
+    if (sumEl) sumEl.addEventListener("click", function (e) {
+      var t5 = e.target.closest ? e.target.closest("[data-top5]") : null;
+      if (t5) { S.top5 = !S.top5; render(); return; }
+      var so = e.target.closest ? e.target.closest("[data-sort]") : null;
+      if (so) { var k = so.getAttribute("data-sort"); if (k && S.sort !== k) { S.sort = k; render(); } }
     });
     var pb0 = $("pinBar");
     if (pb0) pb0.addEventListener("click", function (e) {
