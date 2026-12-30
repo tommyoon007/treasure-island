@@ -1,5 +1,5 @@
 /* 🏝️ 보물섬 — 서비스 워커 (셸 캐시 + 데이터 네트워크 우선) */
-var CACHE = "treasure-island-v2";
+var CACHE = "treasure-island-v3";
 var DATA_CACHE = "treasure-island-data-v1";
 var SHELL = [
   "./",
@@ -79,17 +79,18 @@ self.addEventListener("fetch", function (event) {
     return;
   }
 
-  // 정적 셸: 캐시 우선 + 백그라운드 갱신
+  // 정적 셸: 네트워크 우선 → 오프라인 시 캐시 (휴대폰이 옛 CSS/JS 를 물고 있지 않도록)
   event.respondWith(
-    caches.match(req, { ignoreSearch: true }).then(function (hit) {
-      var net = fetch(req).then(function (res) {
-        if (res && res.ok) {
-          var copy = res.clone();
-          caches.open(CACHE).then(function (c) { c.put(url.origin + url.pathname, copy); });
-        }
-        return res;
-      }).catch(function () { return hit; });
-      return hit || net;
+    fetch(req).then(function (res) {
+      if (res && res.ok) {
+        var copy = res.clone();
+        caches.open(CACHE).then(function (c) { c.put(url.origin + url.pathname, copy); });
+      }
+      return res;
+    }).catch(function () {
+      return caches.match(req, { ignoreSearch: true }).then(function (hit) {
+        return hit || new Response("offline", { status: 503, headers: { "Content-Type": "text/plain" } });
+      });
     })
   );
 });

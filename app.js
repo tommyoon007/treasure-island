@@ -41,34 +41,63 @@
     } catch (e) { return new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC"; }
   }
 
-  /* ───────── 게이지 ───────── */
-  function zoneClass(step) {
-    // 색 기준: +1~+2 돌파=빨강 · -2~0 근접=노랑 · ±3~±7 먼 거리=녹색 · ±8~±10 아주 먼 거리=회색
-    var a = Math.abs(step);
-    if (a <= 2) return step > 0 ? "z-red" : "z-yel";
-    if (a <= 7) return "z-grn";
-    return "z-gry";
+  /* ───────── 게이지 색: 색상환 스펙트럼 (원래 채도에서 1/3만 덜어낸 ~2/3, HSL S 52~62%) ─────────
+     +1 빨강 → +4 장밋빛 → +7 자주 → +10 보라 · 0 주황(최근접) ·
+     -1 주황 → -2 올리브 → -3~-6 에메랄드 그린 → -7~-10 회색 */
+  var SPEC_POS = [
+    { n: 1, h: 0, s: 60, l: 60 }, { n: 4, h: 340, s: 58, l: 58 },
+    { n: 7, h: 305, s: 56, l: 58 }, { n: 10, h: 275, s: 54, l: 56 }
+  ];
+  var SPEC_NEG = [
+    { n: -10, h: 210, s: 8, l: 42 }, { n: -7, h: 165, s: 24, l: 47 },
+    { n: -6, h: 148, s: 40, l: 50 }, { n: -3, h: 132, s: 50, l: 53 },
+    { n: -2, h: 78, s: 48, l: 54 }, { n: -1, h: 36, s: 56, l: 56 }
+  ];
+  function specAt(step) {
+    step = clamp10(step);
+    if (step === 0) return { h: 28, s: 62, l: 58 }; // 0 주황(최근접)
+    var arr = step > 0 ? SPEC_POS : SPEC_NEG;
+    var a = arr[0], b = arr[arr.length - 1], i;
+    if (step <= a.n) return a;
+    if (step >= b.n) return b;
+    for (i = 0; i < arr.length - 1; i++) {
+      if (step >= arr[i].n && step <= arr[i + 1].n) { a = arr[i]; b = arr[i + 1]; break; }
+    }
+    var t = (step - a.n) / (b.n - a.n);
+    var ha = a.h === 0 ? 360 : a.h;
+    var h = ha + (b.h - ha) * t; if (h >= 360) h -= 360;
+    return { h: h, s: a.s + (b.s - a.s) * t, l: a.l + (b.l - a.l) * t };
+  }
+  function hslCss(c, a) {
+    var h = Math.round(c.h * 10) / 10, s = Math.round(c.s * 10) / 10, l = Math.round(c.l * 10) / 10;
+    return a == null ? "hsl(" + h + ", " + s + "%, " + l + "%)" : "hsla(" + h + ", " + s + "%, " + l + "%, " + a + ")";
+  }
+  function spectrumColor(step) { return hslCss(specAt(step), null); }
+  function spectrumTint(step, a) { return hslCss(specAt(step), a); }
+  function spectrumText(step) { var c = specAt(step); return hslCss({ h: c.h, s: c.s, l: 84 }, null); }
+  function spectrumGradient() {
+    var stops = [];
+    for (var i = -10; i <= 10; i++) stops.push(spectrumColor(i) + " " + (Math.round((i + 10) / 20 * 1000) / 10) + "%");
+    return "linear-gradient(to right, " + stops.join(", ") + ")";
   }
   function gaugeHTML(step, extraCls) {
     var abs = Math.min(10, Math.abs(step));
-    var zone = zoneClass(step);
     var L = "", R = "", i;
-    for (i = 10; i >= 1; i--) L += '<i class="' + (step < 0 && i <= abs ? "on " + zone : "") + '"></i>';
-    for (i = 1; i <= 10; i++) R += '<i class="' + (step > 0 && i <= abs ? "on " + zone : "") + '"></i>';
+    for (i = 10; i >= 1; i--) L += '<i' + (step < 0 && i <= abs ? ' class="on" style="background:' + spectrumColor(-i) + '"' : '') + '></i>';
+    for (i = 1; i <= 10; i++) R += '<i' + (step > 0 && i <= abs ? ' class="on" style="background:' + spectrumColor(i) + '"' : '') + '></i>';
     return '<div class="g20 ' + (extraCls || "") + '"><span class="gs l">' + L + '</span><span class="c0"></span><span class="gs r">' + R + '</span></div>';
   }
   function badgeHTML(step, nullish) {
     if (nullish) return '<span class="gb z-na">—</span>';
-    if (step > 0) return '<span class="gb ' + zoneClass(step) + '">▲ +' + step + '</span>';
-    if (step < 0) return '<span class="gb ' + zoneClass(step) + '">▼ ' + step + '</span>';
-    return '<span class="gb z-yel">● 0</span>';
+    var st = ' style="color:' + spectrumText(step) + ';background:' + spectrumTint(step, 0.26) + ';border-color:' + spectrumTint(step, 0.58) + '"';
+    if (step > 0) return '<span class="gb"' + st + '>▲ +' + step + '</span>';
+    if (step < 0) return '<span class="gb"' + st + '>▼ ' + step + '</span>';
+    return '<span class="gb"' + st + '>● 0</span>';
   }
   function cmapLegend() {
-    return '<span class="cmap-legend" aria-label="색 기준: 빨강 돌파, 노랑 근접, 녹색 먼 거리, 회색 아주 먼 거리">' +
-      '<span><i class="sw sr"></i>빨강 돌파</span>' +
-      '<span><i class="sw sy"></i>노랑 근접</span>' +
-      '<span><i class="sw sg"></i>녹색 먼 거리</span>' +
-      '<span><i class="sw sk"></i>회색 아주 먼 거리</span></span>';
+    return '<span class="cmap-legend" aria-label="색상환 스펙트럼: 회색(-10)에서 녹색을 거쳐 0 주황(최근접), 빨강을 거쳐 보라(+10)">' +
+      '<i class="sgrad" style="background:' + spectrumGradient() + '"></i>' +
+      '<span class="sg-txt">회색(-10) ← 녹색 ← 0 주황(최근접) → 빨강 → 보라(+10)</span></span>';
   }
   function dirHTML(code, longTxt) {
     if (code === "a") return '<span class="gd a">→0' + (longTxt ? " 접근" : "") + '</span>';
@@ -176,7 +205,7 @@
     var sum = "표시 <b>" + list.length + "</b>종목";
     if (S.exclHeld) sum += " · 보유 " + heldN + "종목 제외";
     if (S.partial) sum += " · <span class='loading-inline'>전체 목록 불러오는 중…</span>";
-    $("summary").innerHTML = sum + ' <span class="sl-legend"><i></i>게이지 1칸=1단계, 가운데 선이 0(만남·크로스 지점)</span> ' + cmapLegend();
+    $("summary").innerHTML = sum + ' <span class="sl-legend"><i style="background:' + spectrumGradient() + '"></i>게이지 1칸=1단계, 가운데 선이 0(만남·크로스 지점)</span> ' + cmapLegend();
     $("list").innerHTML = list.map(cardHTML).join("");
     $("empty").hidden = list.length > 0;
     $("empty").textContent = list.length ? "" : (S.tab === "perfect" ? "지금 4박자 만점 종목이 없습니다. 다른 탭을 눌러 보세요." : "조건에 맞는 종목이 없습니다. 필터를 풀어 보세요.");
@@ -250,7 +279,7 @@
       var v = m.v;
       if (v == null || !isFinite(v)) return;
       var x = X(m.i), y = Y(v), up = m.d > 0;
-      var col = up ? "#d08a92" : "#6f9fd6";
+      var col = up ? "#ff5f70" : "#4aa3ff";
       var ty = up ? Math.max(PT + 1, y - 4) : Math.min(H - PB - 1, y + 4);
       var tri = up
         ? '<path d="M' + x.toFixed(1) + ' ' + (ty - 3).toFixed(1) + ' l3.2 5 h-6.4 z" fill="' + col + '"/>'
@@ -263,22 +292,22 @@
 
   function chartFor(indKey, det) {
     if (indKey === "ad") return {
-      s: [{ v: det.pdi, c: "#c8838a" }, { v: det.mdi, c: "#7fae97" }, { v: det.adx, c: "#cdd8e8", w: 1.1 }],
+      s: [{ v: det.pdi, c: "#ff5f70" }, { v: det.mdi, c: "#34d399" }, { v: det.adx, c: "#dbe6f7", w: 1.1 }],
       m: (det.x.adx || []).map(function (x) { return { i: x[0], d: x[1], v: x[1] > 0 ? det.pdi[x[0]] : det.pdi[x[0]] }; }),
       refs: [{ v: 25, label: "25" }, { v: 20 }], aria: "ADX PDI MDI"
     };
     if (indKey === "st") return {
-      s: [{ v: det.k, c: "#c8838a" }, { v: det.kd, c: "#7fae97" }],
+      s: [{ v: det.k, c: "#ff5f70" }, { v: det.kd, c: "#34d399" }],
       m: (det.x.sto || []).map(function (x) { return { i: x[0], d: x[1], v: det.k[x[0]] }; }),
       refs: [{ v: 80, label: "80" }, { v: 20, label: "20" }], aria: "Sto K D"
     };
     if (indKey === "rs") return {
-      s: [{ v: det.rsi, c: "#c8838a" }, { v: det.rsis, c: "#7fae97" }],
+      s: [{ v: det.rsi, c: "#ff5f70" }, { v: det.rsis, c: "#34d399" }],
       m: (det.x.rsi || []).map(function (x) { return { i: x[0], d: x[1], v: det.rsi[x[0]] }; }),
       refs: [{ v: 70, label: "70" }, { v: 30, label: "30" }], aria: "RSI Signal"
     };
     return {
-      s: [{ v: det.macd, c: "#c8838a" }, { v: det.msig, c: "#7fae97" }],
+      s: [{ v: det.macd, c: "#ff5f70" }, { v: det.msig, c: "#34d399" }],
       m: (det.x.macd || []).map(function (x) { return { i: x[0], d: x[1], v: det.macd[x[0]] }; }),
       refs: [{ v: 0 }], zero: true, aria: "MACD Signal"
     };
@@ -393,13 +422,13 @@
     var html = "";
     var defs = [
       { k: "ad", n: "1", name: "ADX · PDI(14) / MDI(14)", vals: "ADX " + r.ad[0] + " · PDI " + r.ad[1] + " · MDI " + r.ad[2], st: r.ad[3], gi: 0,
-        legend: '<span><i style="background:#c8838a"></i>PDI</span><span><i style="background:#7fae97"></i>MDI</span><span><i style="background:#cdd8e8"></i>ADX</span>' },
+        legend: '<span><i style="background:#ff5f70"></i>PDI</span><span><i style="background:#34d399"></i>MDI</span><span><i style="background:#dbe6f7"></i>ADX</span>' },
       { k: "st", n: "2", name: "Sto %K(10,5) / %D(5)", vals: "%K " + r.st[0] + " · %D " + r.st[1], st: r.st[2], gi: 1,
-        legend: '<span><i style="background:#c8838a"></i>%K</span><span><i style="background:#7fae97"></i>%D</span>' },
+        legend: '<span><i style="background:#ff5f70"></i>%K</span><span><i style="background:#34d399"></i>%D</span>' },
       { k: "rs", n: "3", name: "RSI(14) / Signal(6)", vals: "RSI " + r.rs[0] + " · Signal " + r.rs[1], st: r.rs[2], gi: 2,
-        legend: '<span><i style="background:#c8838a"></i>RSI</span><span><i style="background:#7fae97"></i>Signal</span>' },
+        legend: '<span><i style="background:#ff5f70"></i>RSI</span><span><i style="background:#34d399"></i>Signal</span>' },
       { k: "mc", n: "4", name: "MACD(12,26) / Signal(9)", vals: "MACD " + r.mc[0] + " · Signal " + r.mc[1], st: r.mc[2], gi: 3,
-        legend: '<span><i style="background:#c8838a"></i>MACD</span><span><i style="background:#7fae97"></i>Signal</span>' }
+        legend: '<span><i style="background:#ff5f70"></i>MACD</span><span><i style="background:#34d399"></i>Signal</span>' }
     ];
     defs.forEach(function (d) {
       var cdata = chartFor(d.k, det);
@@ -415,8 +444,8 @@
     });
     // 주가 + 150/300일선
     html += '<div class="beat-row"><div class="beat-head"><span class="beat-name">주가 · 150일선 · 300일선</span><span class="beat-vals">최근 70봉</span></div>' +
-      '<div class="legend"><span><i style="background:#e6cf94"></i>종가</span><span><i style="background:#a98fd0"></i>150일</span><span><i style="background:#7fa6d8"></i>300일</span><span><i style="background:#93a2b5"></i>20일</span><span><i style="background:#cc8a5c"></i>50일</span></div>' +
-      lineChart({ h: 100, series: [{ v: det.c, c: "#e6cf94", w: 1.5 }, { v: det.ma20 || [], c: "#93a2b5", w: 1 }, { v: det.ma50 || [], c: "#cc8a5c", w: 1 }, { v: det.ma150 || [], c: "#a98fd0", w: 1.2 }, { v: det.ma300 || [], c: "#7fa6d8", w: 1.2 }], aria: "주가 이평선" }) +
+      '<div class="legend"><span><i style="background:#ffe08a"></i>종가</span><span><i style="background:#c084fc"></i>150일</span><span><i style="background:#60a5fa"></i>300일</span><span><i style="background:#94a3b8"></i>20일</span><span><i style="background:#f97316"></i>50일</span></div>' +
+      lineChart({ h: 100, series: [{ v: det.c, c: "#ffe08a", w: 1.5 }, { v: det.ma20 || [], c: "#94a3b8", w: 1 }, { v: det.ma50 || [], c: "#f97316", w: 1 }, { v: det.ma150 || [], c: "#c084fc", w: 1.2 }, { v: det.ma300 || [], c: "#60a5fa", w: 1.2 }], aria: "주가 이평선" }) +
       '</div>';
     $("charts").innerHTML = html;
 
