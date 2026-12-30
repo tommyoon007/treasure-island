@@ -37,11 +37,15 @@
 
   var S = {
     meta: null, stocks: [], held: {}, partial: false, total: null,
-    tab: "imminent", exclHeld: true, near: false, side: null, q: "",
+    tab: "imminent", exclHeld: true, master: true, near: false, side: null, q: "",
     ex: { s2: false, rvol: false, vcp: false, cool: false, wk: false },
     bt: null, btLoading: false,
     cur: null, detail: null, detailT: null
   };
+  // 🛡️ 거장 엄선(기본 ON): Stage 2 상승 추세 + 비과열 + ADX ≥ 15 (횡보 제외)
+  function masterOK(r) {
+    return r.stage === 2 && r.overheat === 0 && r.ad != null && r.ad[0] != null && r.ad[0] >= 15;
+  }
 
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -142,6 +146,14 @@
     pills.push('<span class="pill">▲돌파 <b>' + (c.crossed || 0) + '</b></span>');
     pills.push('<span class="pill">🔥만점 <b>' + (c.perfect4 || 0) + '</b></span>');
     pills.push('<span class="pill">근접 <b>' + (c.near || 0) + '</b></span>');
+    if (S.stocks && S.stocks.length) {
+      var mn = 0;
+      for (var mi = 0; mi < S.stocks.length; mi++) {
+        var mr = S.stocks[mi];
+        if (masterOK(mr) && !(S.exclHeld && (mr.h === 1 || S.held[mr.t]))) mn++;
+      }
+      pills.push('<span class="pill' + (S.master ? ' gold' : '') + '" title="🛡️ 거장 엄선 = Stage 2 상승 추세 + 비과열(RSI<70·Sto %K<80) + ADX≥15">🛡️ 거장 엄선 <b>' + mn + '</b></span>');
+    }
     $("metaPills").innerHTML = pills.join("");
   }
 
@@ -170,6 +182,7 @@
     var q = S.q.trim().toUpperCase();
     var out = S.stocks.filter(function (r) {
       if (S.exclHeld && (r.h === 1 || S.held[r.t])) return false;
+      if (S.master && !masterOK(r)) return false;
       if (S.tab === "imminent" && beatCount(r) === 0) return false;
       if (S.tab === "crossed" && !(r.cr > 0)) return false;
       if (S.tab === "perfect" && beatCount(r) !== 4) return false;
@@ -249,17 +262,30 @@
 
   function render() {
     var list = filtered();
+    renderMeta();
     var heldN = 0;
     if (S.exclHeld) heldN = S.stocks.filter(function (r) { return r.h === 1 || S.held[r.t]; }).length;
-    var sum = "표시 <b>" + list.length + "</b>종목";
-    if (S.exclHeld) sum += " · 보유 " + heldN + "종목 제외";
-    if (S.partial) sum += " · <span class='loading-inline'>전체 목록 불러오는 중…</span>";
     var exN = 0; for (var ek in S.ex) { if (S.ex[ek]) exN++; }
-    if (exN) sum += " · 전문가 필터 <b>" + exN + "</b>개";
+    var notes = [];
+    if (S.exclHeld) notes.push("보유 " + heldN + "종목 제외");
+    if (S.master) notes.push("🛡️ 거장 엄선 ON");
+    if (exN) notes.push("전문가 필터 " + exN + "개");
+    var sum = "표시 <b>" + list.length + "</b>종목" + (notes.length ? " <span class=\"sm-cond\">(" + notes.join(" · ") + ")</span>" : "");
+    if (S.partial) sum += " · <span class='loading-inline'>전체 목록 불러오는 중…</span>";
     $("summary").innerHTML = sum + ' <span class="sl-legend"><i style="background:' + spectrumGradient() + '"></i>게이지 1칸=1단계, 가운데 선이 0(만남·크로스 지점)</span> ' + cmapLegend();
     $("list").innerHTML = list.map(cardHTML).join("");
-    $("empty").hidden = list.length > 0;
-    $("empty").textContent = list.length ? "" : (S.tab === "perfect" ? "지금 4박자 만점 종목이 없습니다. 다른 탭을 눌러 보세요." : "조건에 맞는 종목이 없습니다. 필터를 풀어 보세요.");
+    var emptyEl = $("empty");
+    if (list.length) {
+      emptyEl.hidden = true; emptyEl.innerHTML = "";
+    } else {
+      emptyEl.hidden = false;
+      if (S.master) {
+        emptyEl.innerHTML = '<div class="empty-t">🛡️ 거장 엄선 <b>0종목</b> — 지금은 Stage 2 상승 추세 · 비과열 · ADX≥15를 모두 만족하는 종목이 없습니다.</div>' +
+          '<button class="chip ex on" type="button" data-act="master-off">전체 보기 (거장 필터 끄기)</button>';
+      } else {
+        emptyEl.innerHTML = S.tab === "perfect" ? "지금 4박자 만점 종목이 없습니다. 다른 탭을 눌러 보세요." : "조건에 맞는 종목이 없습니다. 필터를 풀어 보세요.";
+      }
+    }
   }
 
   /* ───────── 데이터 ───────── */
@@ -627,6 +653,20 @@
       e.target.closest(".switch").classList.toggle("on", S.exclHeld);
       render();
     });
+    var tm = $("toggleMaster");
+    if (tm) tm.addEventListener("change", function (e) {
+      S.master = e.target.checked;
+      e.target.closest(".switch").classList.toggle("on", S.master);
+      render();
+    });
+    $("empty").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-act='master-off']"); if (!b) return;
+      S.master = false;
+      for (var k in S.ex) S.ex[k] = false;
+      var cb = $("toggleMaster"); if (cb) cb.checked = false;
+      var swm = $("swMaster"); if (swm) swm.classList.remove("on");
+      renderTabs(); render();
+    });
     var qi = null;
     $("searchInput").addEventListener("input", function (e) {
       clearTimeout(qi); var v = e.target.value;
@@ -675,6 +715,8 @@
       loadAll().catch(function () { $("list").innerHTML = '<div class="empty">데이터를 불러오지 못했습니다. 새로고침해 주세요.</div>'; });
     }
     var sw = document.querySelector(".switch"); if (sw) sw.classList.toggle("on", S.exclHeld);
+    var swm = $("swMaster"); if (swm) swm.classList.toggle("on", S.master);
+    var cbm = $("toggleMaster"); if (cbm) cbm.checked = S.master;
     setTimeout(ensureBacktest, 300);
   }
 

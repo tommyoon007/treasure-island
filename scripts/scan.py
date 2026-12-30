@@ -565,6 +565,17 @@ def main():
             adx_ok = 1 if (np.isfinite(ind["adx"].iloc[-1]) and float(ind["adx"].iloc[-1]) >= 20) else 0
             wkb = weekly_bull_count(df)
             ed = earn_days.get(t)
+            # 품질 보너스(작게, 최대 +6) — 거장 엄선 안에서 종합 순위용 (100 상한)
+            qbonus = 0.0
+            if rvol is not None and rvol >= 1.5:
+                qbonus += 2.0
+            if vcp == 1:
+                qbonus += 1.5
+            if wkb is not None and wkb >= 3:
+                qbonus += 1.5
+            if rr is not None and rr >= 2.0:
+                qbonus += 1.0
+            score = round(min(100.0, score + qbonus), 1)
 
             meta = info.get(t, {})
             nm = str(meta.get("n", t)).strip()
@@ -750,6 +761,8 @@ def main():
                 "adx_trend": 20, "adx_chop": 15,
                 "rs_window": "12개월(252거래봉), 부족 시 6개월(126봉)",
                 "earn_window_days": 30,
+                "quality_bonus": {"rvol_ge_1.5": 2.0, "vcp": 1.5, "wk_bull_ge_3": 1.5, "rr_ge_2.0": 1.0, "cap": 100},
+                "master_filter": "거장 엄선 = Stage 2 + 비과열(overheat=0) + ADX>=15",
             },
             "expert": {
                 "stage": "Weinstein Stage 1~4 (2 상승 · 3 고점/둔화 · 4 하락 · 1 바닥/횡보): 종가·50/150/200일선 배열, 200일선 20봉 전 대비 방향",

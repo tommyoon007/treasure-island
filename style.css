@@ -190,6 +190,10 @@ h1 { margin: 0; font-size: 22px; line-height: 1.2; letter-spacing: -0.6px; font-
 .g20.big .gs, .g20.big .gs i { height: 7px; }
 
 .empty { padding: 34px 10px; text-align: center; color: var(--sub); font-size: 13px; }
+.empty .empty-t { margin-bottom: 10px; color: var(--sub); line-height: 1.55; font-size: 12.5px; }
+.empty .empty-t b { color: var(--gold2); }
+.empty .chip { margin: 0 auto; }
+.sm-cond { color: var(--sub); font-weight: 600; }
 .foot { margin-top: 22px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--mute); font-size: 11.5px; line-height: 1.6; }
 .foot b { color: var(--sub); }
 .foot a { color: var(--info); }
