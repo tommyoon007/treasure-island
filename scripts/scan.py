@@ -21,6 +21,7 @@
   data/data.json        전체 종목 요약(가벼운 키) — Pages/웹앱/미니앱 백엔드
   data/detail/<T>.json  종목별 최근 70봉 지표·이평선 시계열(상세 모달 미니차트)
 """
+import bisect
 import json
 import math
 import os
@@ -41,6 +42,7 @@ KST = ZoneInfo("Asia/Seoul")
 ET = ZoneInfo("America/New_York")
 UA = "Mozilla/5.0 (compatible; treasure-island-scanner/1.0)"
 
+STAGE_KO = {1: "바닥/횡보", 2: "상승", 3: "고점/둔화", 4: "하락"}
 SECTOR_KO = {
     "Information Technology": "기술", "Health Care": "헬스케어", "Financials": "금융",
     "Consumer Discretionary": "임의소비", "Consumer Staples": "필수소비", "Industrials": "산업재",
@@ -106,6 +108,7 @@ def calc_indicators(df: pd.DataFrame) -> pd.DataFrame:
     out["pdi"] = pdi
     out["mdi"] = mdi
     out["adx"] = ema(dx.fillna(0), 14)
+    out["atr"] = atr          # ATR(14) = EMA(TR, 14) — 손절·목표(R:R) 계산용
     return out
 
 
@@ -137,6 +140,161 @@ def state_of(line: pd.Series, sig: pd.Series, th: float) -> tuple:
     else:
         st = FALLING
     return st, gap, prev_gap
+
+
+def state_series(L, S, th):
+    """state_of()를 전 봉에 대해 벡터화한 배열 (0 관망, 1 직전, 2 돌파, 3 상승).
+
+    state_of(L[:i+1], S[:i+1], th) 와 같은 규칙이다(백테스트가 같은 규칙을 쓰도록 공유).
+    """
+    L = np.asarray(L, dtype=float)
+    S = np.asarray(S, dtype=float)
+    n = len(L)
+    out = np.zeros(n, dtype=np.int8)
+    if n < 2:
+        return out
+    if np.ndim(th):
+        th_arr = np.asarray(th, dtype=float)
+    else:
+        th_arr = np.full(n, float(th))
+    valid = np.isfinite(L) & np.isfinite(S)
+    gap = S - L
+    prev = np.full(n, np.nan)
+    prev[1:] = gap[:-1]
+    cross_up = np.zeros(n, dtype=bool)
+    cross_up[1:] = valid[1:] & valid[:-1] & (L[1:] > S[1:]) & (L[:-1] <= S[:-1])
+    crossed = cross_up.copy()
+    crossed[1:] |= cross_up[:-1]
+    crossed[2:] |= cross_up[:-2]
+    imminent = valid & (gap > 0) & np.isfinite(prev) & (gap < prev) & (gap <= th_arr)
+    rising = valid & (gap < 0) & np.isfinite(prev) & (np.abs(gap) > np.abs(prev))
+    out[crossed] = CROSSED
+    out[imminent & ~crossed] = IMMINENT
+    out[rising & ~crossed & ~imminent] = RISING
+    return out
+
+
+def weekly_bull_count(df: pd.DataFrame):
+    """주봉(W-FRI) 4박자 중 강세 개수 0~4 (PDI>MDI, Sto K>D, RSI>Sig, MACD>Sig)."""
+    try:
+        w = df.resample("W-FRI").agg({"Open": "first", "High": "max", "Low": "min",
+                                      "Close": "last", "Volume": "sum"})
+        w = w.dropna(subset=["Close"])
+        if len(w) < 30:
+            return None
+        wi = calc_indicators(w)
+        last = wi.iloc[-1]
+        cnt = 0
+        if np.isfinite(last["pdi"]) and np.isfinite(last["mdi"]) and last["pdi"] > last["mdi"]:
+            cnt += 1
+        if np.isfinite(last["k"]) and np.isfinite(last["kd"]) and last["k"] > last["kd"]:
+            cnt += 1
+        if np.isfinite(last["rsi"]) and np.isfinite(last["rsis"]) and last["rsi"] > last["rsis"]:
+            cnt += 1
+        if np.isfinite(last["macd"]) and np.isfinite(last["msig"]) and last["macd"] > last["msig"]:
+            cnt += 1
+        return cnt
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _av_earn_map():
+    """Alpha Vantage EARNINGS_CALENDAR(3개월) 폴백 → {ticker: 'YYYY-MM-DD'} (첫=가장 빠른 날짜)."""
+    import csv
+    import io
+    try:
+        import requests
+        r = requests.get("https://www.alphavantage.co/query", params={
+            "function": "EARNINGS_CALENDAR", "horizon": "3month", "apikey": "demo"},
+            timeout=20, headers={"User-Agent": UA})
+        r.raise_for_status()
+        txt = r.text or ""
+        if "symbol" not in txt[:120]:
+            return {}
+        out = {}
+        for row in csv.DictReader(io.StringIO(txt)):
+            sym = (row.get("symbol") or "").strip().upper()
+            d = (row.get("reportDate") or "").strip()
+            if sym and d and sym not in out:
+                out[sym] = d
+        return out
+    except Exception as e:  # noqa: BLE001
+        print(f"  alphavantage earnings fallback failed: {e}", file=sys.stderr)
+        return {}
+
+
+def fetch_earn_days(tickers, workers=8, timeout_s=60):
+    """다음 실적까지 남은 일수(ET 기준 0~30일, 그 밖/실패는 None) — best-effort.
+
+    1) Yahoo Ticker.calendar (스레드) → 2) 크럼 차단(401/429) 등으로 못 받으면 Alpha Vantage
+       EARNINGS_CALENDAR 폴백. 둘 다 실패해도 스캔은 계속된다(earn_days 생략).
+    """
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    def one(t):
+        try:
+            cal = yf.Ticker(t).calendar or {}
+            ed = cal.get("Earnings Date")
+            if isinstance(ed, (list, tuple)):
+                return t, [str(x) for x in ed]
+            return t, ([str(ed)] if ed else [])
+        except Exception:  # noqa: BLE001
+            return t, []
+
+    t0 = time.time()
+    raw = {}
+    # 1) 크럼 상태 확인(대표 3종목 ) — 전부 빈값이면 Yahoo 달력이 막힌 것 → 바로 폴백
+    yahoo_ok = False
+    for pt in ("AAPL", "MSFT", "JPM"):
+        if pt not in tickers:
+            continue
+        try:
+            c = yf.Ticker(pt).calendar or {}
+            if c.get("Earnings Date"):
+                yahoo_ok = True
+                break
+        except Exception:  # noqa: BLE001
+            pass
+    if yahoo_ok:
+        ex = ThreadPoolExecutor(max_workers=workers)
+        futs = [ex.submit(one, t) for t in tickers]
+        try:
+            for f in as_completed(futs, timeout=timeout_s):
+                try:
+                    t, ds = f.result()
+                    raw[t] = ds
+                except Exception:  # noqa: BLE001
+                    pass
+        except Exception as e:  # noqa: BLE001
+            print(f"  earnings calendar timeout/err: {e}", file=sys.stderr)
+        finally:
+            ex.shutdown(wait=False, cancel_futures=True)
+    have_yahoo = sum(1 for v in raw.values() if v)
+    src = "yahoo"
+    if have_yahoo < len(tickers) * 0.2:
+        av = _av_earn_map()
+        if av:
+            src = "alphavantage" if have_yahoo == 0 else "yahoo+alphavantage"
+            for t in tickers:
+                if not raw.get(t) and t in av:
+                    raw[t] = [av[t]]
+
+    today = datetime.now(ET).date()
+    res = {}
+    for t in tickers:
+        days = None
+        for s in raw.get(t) or []:
+            try:
+                d = datetime.strptime(s[:10], "%Y-%m-%d").date()
+            except Exception:  # noqa: BLE001
+                continue
+            delta = (d - today).days
+            if 0 <= delta <= 30 and (days is None or delta < days):
+                days = delta
+        res[t] = days
+    print(f"  earnings calendar({src}): {sum(1 for v in res.values() if v is not None)}/{len(tickers)} within 30d "
+          f"({time.time() - t0:.1f}s)")
+    return res
 
 
 def r2(x, nd=2):
@@ -224,6 +382,12 @@ def main():
     tickers = [r["t"] for r in uni["tickers"]]
     info = {r["t"]: r for r in uni["tickers"]}
     print(f"universe: {len(tickers)} (held {len(held)})")
+    # 다음 실적 D-Day (best-effort — 실패해도 스캔은 계속)
+    try:
+        earn_days = fetch_earn_days(tickers)
+    except Exception as e:  # noqa: BLE001
+        print(f"  earnings fetch failed: {e}", file=sys.stderr)
+        earn_days = {}
 
     frames, failed = {}, []
     CH = 120
@@ -237,6 +401,7 @@ def main():
     stocks = []
     latest_dates = []
     n_near = 0
+    rs_raw, tt_raw = {}, {}
     for t in tickers:
         df = frames.get(t)
         if df is None or len(df) < 40:
@@ -342,6 +507,65 @@ def main():
             if near > 0:
                 n_near += 1
 
+            # ── 전문가 지표 5종 ─────────────────────────────────────────────
+            # (1) Weinstein Stage · (2) RVOL/VCP · (3) ATR 손절·목표·R:R·과열
+            # (4) 주봉 4박자 일치 · ADX 추세강도 · (5) 실적 D-Day (RS·TT 는 2차 패스)
+            hs = df["High"].astype(float)
+            ls = df["Low"].astype(float)
+            vs = df["Volume"].astype(float)
+            h52 = float(hs.iloc[-252:].max()) if len(hs) else None
+            l52 = float(ls.iloc[-252:].min()) if len(ls) else None
+            if h52 is not None and (not np.isfinite(h52) or h52 <= 0):
+                h52 = None
+            if l52 is not None and (not np.isfinite(l52) or l52 <= 0):
+                l52 = None
+            pct_52h = round((close / h52 - 1) * 100, 1) if h52 else None
+            d50, d150v, d200v = ma["d50"], ma["d150"], ma["d200"]
+            sma200_prev = float(cs.iloc[-220:-20].mean()) if len(cs) >= 220 else None
+            stage = None
+            if d50 is not None and d150v is not None and d200v is not None and sma200_prev is not None:
+                above150 = close > d150v
+                above200 = close > d200v
+                stack_up = d50 > d150v > d200v
+                stack_down = d50 < d150v < d200v
+                ma200_rise = d200v > sma200_prev
+                if above150 and above200 and stack_up and ma200_rise:
+                    stage = 2   # 상승 추세
+                elif (not above150) and (not above200) and (stack_down or not ma200_rise):
+                    stage = 4   # 하락 추세
+                elif above200:
+                    stage = 3   # 고점/둔화
+                else:
+                    stage = 1   # 바닥/횡보
+            if len(cs) >= 252:
+                ret12 = float(cs.iloc[-1] / cs.iloc[-252] - 1)
+            elif len(cs) >= 126:
+                ret12 = float(cs.iloc[-1] / cs.iloc[-126] - 1)
+            else:
+                ret12 = None
+            atr14 = r2(ind["atr"].iloc[-1], 2)
+            stop = round(max(close - 1.5 * atr14, 0.01), 2) if atr14 is not None else None
+            h60 = float(hs.iloc[-60:].max()) if len(hs) else None
+            cands = [x for x in (h60, h52) if x is not None and np.isfinite(x) and x > close * 1.005]
+            target = round(min(cands), 2) if cands else (round(close + 3.0 * atr14, 2) if atr14 is not None else None)
+            rr = round((target - close) / max(close - stop, 0.01), 2) if (target is not None and stop is not None) else None
+            overheat = 1 if ((ind["k"].iloc[-1] >= 80) or (ind["rsi"].iloc[-1] >= 70)) else 0
+            vprev20 = float(vs.iloc[-21:-1].mean()) if len(vs) >= 21 else 0.0
+            vlast = float(vs.iloc[-1]) if len(vs) else 0.0
+            rvol = round(vlast / vprev20, 2) if (vprev20 > 0 and np.isfinite(vlast) and vlast > 0) else None
+            vcp = 0
+            if len(df) >= 41:
+                r10 = (float(hs.iloc[-10:].max()) - float(ls.iloc[-10:].min())) / close
+                r30 = (float(hs.iloc[-40:-10].max()) - float(ls.iloc[-40:-10].min())) / close
+                v10 = float(vs.iloc[-10:].mean())
+                v30 = float(vs.iloc[-40:-10].mean())
+                if (np.isfinite(r10) and np.isfinite(r30) and r30 > 0 and v30 > 0
+                        and r10 < 0.50 * r30 and r10 < 0.08 and v10 < 0.85 * v30):
+                    vcp = 1
+            adx_ok = 1 if (np.isfinite(ind["adx"].iloc[-1]) and float(ind["adx"].iloc[-1]) >= 20) else 0
+            wkb = weekly_bull_count(df)
+            ed = earn_days.get(t)
+
             meta = info.get(t, {})
             nm = str(meta.get("n", t)).strip()
             if len(nm) > 34:
@@ -362,10 +586,25 @@ def main():
                 "md": md,
                 "ig": ig,
                 "id": idr,
+                "stage": stage,
+                "pct_52h": pct_52h,
+                "rvol": rvol,
+                "vcp": vcp,
+                "atr14": atr14,
+                "stop": stop,
+                "target": target,
+                "rr": rr,
+                "overheat": overheat,
+                "adx_ok": adx_ok,
+                "wk_bull": wkb,
             }
+            if ed is not None:
+                rec["earn_days"] = ed
             if t in held:
                 rec["h"] = 1
             stocks.append(rec)
+            rs_raw[t] = ret12
+            tt_raw[t] = (close, d50, d150v, d200v, sma200_prev, h52, l52)
 
             # ── 상세 시계열(최근 70봉) ──
             n = len(ind)
@@ -421,6 +660,36 @@ def main():
             print(f"  !! {t}: {e}", file=sys.stderr)
             failed.append(t)
 
+    # ── 2차 패스: RS 백분위(1~99) + Minervini Trend Template(0~8) ──
+    vals = sorted(v for v in rs_raw.values() if v is not None and np.isfinite(v))
+    nv = len(vals)
+    for rec in stocks:
+        t = rec["t"]
+        v = rs_raw.get(t)
+        rs_pct = None
+        if v is not None and np.isfinite(v) and nv >= 5:
+            lo = bisect.bisect_left(vals, v)
+            hi = bisect.bisect_right(vals, v)
+            rs_pct = int(round((lo + hi) / 2.0 / nv * 100.0))
+            rs_pct = max(1, min(99, rs_pct))
+        rec["rs_pct"] = rs_pct
+        close, d50, d150v, d200v, sma200_prev, h52, l52 = tt_raw[t]
+        if None in (close, d50, d150v, d200v, sma200_prev, h52, l52):
+            tt = None
+        else:
+            rules = [
+                close > d150v and close > d200v,         # 1. 현재가 > 150·200일선
+                d150v > d200v,                           # 2. 150일선 > 200일선
+                d200v > sma200_prev,                     # 3. 200일선 1개월 상승
+                d50 > d150v and d50 > d200v,             # 4. 50일선 > 150·200일선
+                close > d50,                             # 5. 현재가 > 50일선
+                close >= 1.30 * l52,                     # 6. 52주 저점 대비 +30% 이상
+                close >= 0.75 * h52,                     # 7. 52주 고점 -25% 이내
+                rs_pct is not None and rs_pct >= 70,     # 8. RS 백분위 >= 70
+            ]
+            tt = int(sum(1 for x in rules if x))
+        rec["tt_score"] = tt
+
     # 기존에 남아 있던 상세 파일 중 이번 유니버스에 없는 것은 정리
     keep = {f"{s['t']}.json" for s in stocks}
     for fn in os.listdir(DETAIL):
@@ -471,6 +740,32 @@ def main():
                 "near_pct": 5,
                 "gauge_scale": {"ma": "1칸=1%", "adx": "1칸=2pt", "sto": "1칸=1.5pt", "rsi": "1칸=1pt",
                                 "macd": "(MACD−Signal)÷max(주가×0.4%, 최근20봉 MACD 표준편차×0.5)×10칸"},
+                "rvol_strong": 1.5,
+                "vcp_ratio": 0.50,
+                "vcp_max_range": 0.08,
+                "vcp_vol_dry": 0.85,
+                "stop_atr": 1.5,
+                "target_atr_fallback": 3.0,
+                "overheat": {"sto_k": 80, "rsi": 70},
+                "adx_trend": 20, "adx_chop": 15,
+                "rs_window": "12개월(252거래봉), 부족 시 6개월(126봉)",
+                "earn_window_days": 30,
+            },
+            "expert": {
+                "stage": "Weinstein Stage 1~4 (2 상승 · 3 고점/둔화 · 4 하락 · 1 바닥/횡보): 종가·50/150/200일선 배열, 200일선 20봉 전 대비 방향",
+                "tt_score": "Minervini Trend Template 8규칙 통과 수 0~8",
+                "pct_52h": "52주 고점 대비 현재가 거리 % (0 이하)",
+                "rs_pct": "12개월 수익률 유니버스 백분위 1~99 (높을수록 강함)",
+                "rvol": "최근 거래량 ÷ 직전 20거래일 평균 거래량 (장중이면 부분 거래량)",
+                "vcp": "VCP 압축: 최근 10일 변동폭 < 직전 30일 변동폭×0.50 이고 10일 변동폭 < 8% 이며 10일 평균거래량 < 직전 30일×0.85 이면 1",
+                "atr14": "ATR(14)=EMA(TR,14) USD",
+                "stop": "권장 손절 = 종가 − 1.5×ATR14",
+                "target": "현재가 위 최근접 저항(60일·52주 고점 중) — 신고가면 종가 + 3×ATR14",
+                "rr": "손익비 = (목표−현재) ÷ (현재−손절)",
+                "overheat": "Sto %K ≥ 80 또는 RSI ≥ 70 이면 1 (추격 주의)",
+                "adx_ok": "ADX ≥ 20 이면 1 (15 미만은 횡보 경고)",
+                "wk_bull": "주봉(W-FRI) 4박자(PDI>MDI·Sto K>D·RSI>Sig·MACD>Sig) 중 강세 개수 0~4",
+                "earn_days": "다음 실적까지 남은 일수 0~30 (Yahoo 캘린더 → 차단 시 Alpha Vantage 캘린더 폴백, 그 밖은 생략)",
             },
         },
         "stocks": stocks,

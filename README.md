@@ -2,10 +2,13 @@
 
 미국 보유 종목(28개)을 뺀 **새 보물주**를 매일 찾는 PWA.
 삼성증권(mPOP) 해외주식 차트의 **4박자 지표**(ADX → Sto %K/%D → RSI/Signal → MACD/Signal)와
-**150·300 일·주 이동평균** 근접도를 `-10 ~ 0 ~ +10` 게이지로 보여 준다.
+**150·300 일·주 이동평균** 근접도를 `-10 ~ 0 ~ +10` 게이지로 보여 주고,
+**전문가 필터 5종**(Weinstein Stage · RVOL/VCP · ATR 손절·목표·R:R · 주봉 4박자 · 실적 D-Day)과
+**실전 백테스트 성적표**(`data/backtest.json`)를 함께 제공한다.
 
 - 라이브: https://tommyoon007.github.io/treasure-island/
 - 피클 미니앱: `🏝️ 보물섬` (같은 UI, `mini-apps/treasure-island/`)
+- 상세 모달 하단 고정 버튼 **`💎 모아 최종 의견 요청`** — 티커·이름과 함께 `Stage/RVOL/VCP/손익비(R:R)` 종합 최종 의견(매수 / 관망 / 말림)을 요청한다.
 
 ## 지표 공식 (삼성증권 MPOP 화면 실측 역검증)
 
@@ -27,14 +30,42 @@
 - **→0** = 전봉보다 0에 접근 · **↔** = 이격
 - 색 기준(색상환 스펙트럼 · 채도 상향으로 단계 구분을 또렷하게): **회색(-10) ← 녹색(-3~-6) ← 0 주황(최근접) → 빨강(+1) → 자주(+7) → 보라(+10)** — 게이지 칸·배지·범례 모두 같은 `spectrumColor(step)` 색을 쓴다(H: +1 빨강 0° → +4 338° → +7 302° → +10 272°, S 78~76% · L 58~62% · 0 주황 H28 S90 L58 · -1 H36 S80 → -2 H76 S72 → -3~-6 H132~148 S70~56 → -7~-10 H165~212 S32~8) · 상태 칩 `▲ 돌파`=빨강(H355 S82) `⚡ 직전`=주황(H28 S88) `↗ 상승`=에메랄드(H145 S68) `관망`=슬레이트(H210 S18)
 
+## 전문가 필터 5종 (data.json 종목 레코드 추가 키 — 기존 키 변경 없음)
+
+| 키 | 의미 | 규칙 |
+|---|---|---|
+| `stage` | Weinstein Stage 1~4 | 2 상승: 종가>150·200일선 & 50>150>200일선 & 200일선 20봉 전 대비 상승 · 4 하락: 종가<150·200일선 & (역배열 또는 200일선 하락) · 3 고점/둔화: 200일선 위지만 2 아님 · 1 바닥/횡보: 나머지 |
+| `tt_score` | Minervini Trend Template 0~8 | ① 종가>150·200일선 ② 150>200 ③ 200일선 1개월 상승 ④ 50>150·200 ⑤ 종가>50 ⑥ 52주 저점 +30%↑ ⑦ 52주 고점 −25% 이내 ⑧ RS 백분위 ≥70 |
+| `pct_52h` | 52주 고점 대비 거리 % | (종가/52주 고점 − 1)×100 (0 이하) |
+| `rs_pct` | 상대강도 백분위 1~99 | 12개월(252봉, 부족 시 126봉) 수익률의 유니버스 백분위 |
+| `rvol` | 거래량 확인 | 최근 거래량 ÷ 직전 20거래일 평균 거래량 (≥1.5 강세 · 장중이면 부분 거래량) |
+| `vcp` | VCP 변동성 수축 0/1 | 최근 10일 변동폭 < 직전 30일 변동폭×0.50 **이고** 10일 변동폭 < 8% **이며** 10일 평균거래량 < 직전 30일×0.85 |
+| `atr14` / `stop` / `target` / `rr` | 초보 방어 체크 | ATR(14)=EMA(TR,14) · 손절 = 종가 − 1.5×ATR · 목표 = 현가 위 최근접 저항(60일·52주 고점, 신고가면 +3×ATR) · R:R = (목표−현재)÷(현재−손절) |
+| `overheat` | 과열 경고 0/1 | Sto %K ≥ 80 또는 RSI ≥ 70 |
+| `adx_ok` | 추세강도 | ADX ≥ 20이면 1 (ADX < 15는 횡보 경고) |
+| `wk_bull` | 주봉 4박자 일치 0~4 | 주봉(W-FRI) PDI>MDI · Sto K>D · RSI>Sig · MACD>Sig 개수 (3~4 = 큰 파도 상승) |
+| `earn_days` | 실적 D-Day | 다음 실적까지 남은 일수 0~30 (그 밖/실패는 생략, ≤7이면 `⚠️ 실적 D-N`) |
+
+UI: `#filtersEx` 의 `flex-wrap` 칩(`Stage 2 상승` · `RVOL 1.5배↑` · `VCP 압축` · `과열 제외` · `주봉 일치(3~4)`)으로 조합 필터, 카드에는 1줄 전문가 배지 스트립(`S2`, `RS 84`, `RVOL 1.8x`, `VCP`, `주봉 3/4`, `R:R 1:2.4`, 경고, `💎 모아 최종 의견 →`), 상세 모달에는 **🛡️ 초보 방어 체크** 박스와 접기/펼치기 **🧪 백테스트 성적표**.
+
+## 🧪 백테스트 엔진 (`scripts/backtest.py` → `data/backtest.json`)
+
+- 유니버스 5년 일봉 → 최근 **504거래일(약 2년)** 을 **5거래일 간격**으로 표본 추출(겹침 완화), 전방 5·10·20거래일 수익률·승률(>0%)·평균 최대낙폭(MDD).
+- **결정론적·사전 누출 없음**: 지표는 해당 봉까지 데이터만(스캐너와 `state_series` 공유), 주봉은 금요일 종가로 완료된 주봉만 일봉에 매핑, 마지막 봉(장중 가능) 제외.
+- 비교 그룹(모두 `4박자 직전/돌파(im+cr ≥ 1)` 신호 위): `Stage 2 vs Stage 4` · `RVOL ≥1.5x vs <1.0x` · `ADX ≥20 vs <15` · `주봉 3~4개 vs 0~1개` · `과열 vs 비과열` + `base_all` + `benchmark`(신호 무관 기준선).
+- 산출물: `updated_at_kst`, `sample_tickers`, `lookback_days`, `rows[]`(`n`, `h5_win`, `h5_avg`, `h5_dd`, `h10_*`, `h20_*`), `insights`(3문장).
+- **매주 일요일 13:00 주간 포트폴리오 점검**에서 `python3 scripts/backtest.py` 재실행으로 `data/backtest.json` 갱신. `scan.py`는 매일 06:40 KST(화~토) GitHub Actions 자동 실행.
+
 ## 구성
 
 - `scripts/universe.json` — 유니버스 748종목 (S&P 500 503 + Nasdaq-100 신규 15 + S&P 600 유동성 상위 230) · 한국 종목 없음
 - `scripts/build_universe.py` — 유니버스 재빌드(필요할 때만)
-- `scripts/scan.py` — 일봉 8년 다운로드 → 지표·게이지·점수 → `data/data.json` + `data/detail/<T>.json`
+- `scripts/scan.py` — 일봉 8년 다운로드 → 지표·게이지·점수 + 전문가 지표 5종 + 실적 D-Day → `data/data.json` + `data/detail/<T>.json`
+- `scripts/backtest.py` — 전문가 필터 5종 역사적 백테스트 → `data/backtest.json`
+- `scripts/build_mini.py` — 웹 빌드에서 피클 미니앱(`mini-apps/treasure-island/`) 생성 (백테스트 API `/api/backtest` 포함)
 - `scripts/make_icons.py` — 보물상자 PWA 아이콘
 - `.github/workflows/update-data.yml` — 매일 06:40 KST(화~토) 미국장 마감 후 자동 스캔 + 커밋
-- `index.html · app.js · style.css · sw.js · manifest.webmanifest` — PWA
+- `index.html · app.js · style.css · sw.js · manifest.webmanifest` — PWA (캐시 `treasure-island-v5`)
 
 ## 상태 구분
 

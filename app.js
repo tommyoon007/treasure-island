@@ -3,7 +3,7 @@
   "use strict";
   var MINI = window.__TI_MODE__ === "mini";
   var API_BASE = MINI ? "api/" : "data/";
-  var FILES = { data: MINI ? "api/all" : "data/data.json", detail: MINI ? "api/detail?t=" : "data/detail/" };
+  var FILES = { data: MINI ? "api/all" : "data/data.json", detail: MINI ? "api/detail?t=" : "data/detail/", bt: MINI ? "api/backtest" : "data/backtest.json" };
 
   var STATE_TXT = { 0: "관망", 1: "직전", 2: "돌파", 3: "상승" };
   var STATE_ICO = { 0: "·", 1: "⚡", 2: "▲", 3: "↗" };
@@ -21,10 +21,25 @@
     { id: "imminent", lb: "⚡ 크로스 직전" }, { id: "crossed", lb: "▲ 방금 돌파" },
     { id: "perfect", lb: "🔥 4박자 만점" }, { id: "all", lb: "전체" }
   ];
+  var STAGES = {
+    1: { lb: "바닥/횡보", desc: "바닥/횡보 — 긴 하락 뒤 기초를 다지는 구간. 150·200일선 돌파 확인 전엔 소액·관망" },
+    2: { lb: "상승 추세", desc: "상승 추세 — 종가가 150·200일선 위, 50·150·200일선 정배열, 200일선 상승 중" },
+    3: { lb: "고점/둔화", desc: "고점/둔화 — 200일선 위지만 50일선 힘이 약해지거나 200일선이 평탄" },
+    4: { lb: "하락 추세", desc: "하락 추세 — 150·200일선 아래 + 이평선 역배열. 신규 매수 금지" }
+  };
+  var EX_FILTERS = [
+    { k: "s2", lb: "Stage 2 상승" },
+    { k: "rvol", lb: "RVOL 1.5배↑" },
+    { k: "vcp", lb: "VCP 압축" },
+    { k: "cool", lb: "과열 제외" },
+    { k: "wk", lb: "주봉 일치(3~4)" }
+  ];
 
   var S = {
     meta: null, stocks: [], held: {}, partial: false, total: null,
     tab: "imminent", exclHeld: true, near: false, side: null, q: "",
+    ex: { s2: false, rvol: false, vcp: false, cool: false, wk: false },
+    bt: null, btLoading: false,
     cur: null, detail: null, detailT: null
   };
 
@@ -139,6 +154,11 @@
     chips += '<button class="chip up' + (S.side === "up" ? " on" : "") + '" data-f="up">▲ 지지</button>';
     chips += '<button class="chip dn' + (S.side === "dn" ? " on" : "") + '" data-f="dn">▼ 저항</button>';
     $("filters").innerHTML = chips;
+    if ($("filtersEx")) {
+      $("filtersEx").innerHTML = EX_FILTERS.map(function (x) {
+        return '<button class="chip ex' + (S.ex[x.k] ? " on" : "") + '" data-ex="' + x.k + '">' + x.lb + '</button>';
+      }).join("");
+    }
   }
 
   /* ───────── 필터/정렬 ───────── */
@@ -155,6 +175,11 @@
       if (S.tab === "perfect" && beatCount(r) !== 4) return false;
       if (S.near && nearCount(r) === 0) return false;
       if (S.side) { var sc = sideCounts(r); if (S.side === "up" && !sc[0]) return false; if (S.side === "dn" && !sc[1]) return false; }
+      if (S.ex.s2 && r.stage !== 2) return false;
+      if (S.ex.rvol && !(r.rvol != null && r.rvol >= 1.5)) return false;
+      if (S.ex.vcp && r.vcp !== 1) return false;
+      if (S.ex.cool && r.overheat === 1) return false;
+      if (S.ex.wk && !(r.wk_bull != null && r.wk_bull >= 3)) return false;
       if (q && r.t.indexOf(q) !== 0 && r.n.toUpperCase().indexOf(q) === -1) return false;
       return true;
     });
@@ -178,6 +203,29 @@
     return '<div class="gcell" title="' + esc(tip) + '">' +
       '<div class="g-top"><span class="g-lb">' + d.lb + '</span>' + badgeHTML(g.step, g.nullish) + dirHTML(g.dir) + '</div>' + gaugeHTML(g.step, g.nullish ? "na" : "") + '</div>';
   }
+  /* ───────── 전문가 배지 5종 (Stage · RS · RVOL · VCP · 주봉 · R:R · 경고) ───────── */
+  function fmtRR(rr) {
+    if (rr == null || !isFinite(rr)) return "—";
+    var v = Number(rr);
+    return "1:" + (v >= 10 ? v.toFixed(0) : v.toFixed(1));
+  }
+  function expertBadges(r) {
+    var out = [];
+    if (r.stage) out.push('<span class="xb stg' + r.stage + '" title="Weinstein Stage ' + r.stage + ' · ' + esc(STAGES[r.stage].lb) + '">S' + r.stage + '</span>');
+    if (r.rs_pct != null) out.push('<span class="xb' + (r.rs_pct >= 70 ? " hot" : " dim") + '" title="상대강도 RS 백분위 (12개월 수익률, 1~99)">RS ' + r.rs_pct + '</span>');
+    if (r.rvol != null) out.push('<span class="xb' + (r.rvol >= 1.5 ? " vol" : (r.rvol < 1 ? " dim" : "")) + '" title="RVOL = 거래량 ÷ 직전 20거래일 평균' + (S.meta && S.meta.intraday ? " (장중 부분 거래량)" : "") + '">RVOL ' + Number(r.rvol).toFixed(1) + 'x</span>');
+    if (r.vcp === 1) out.push('<span class="xb vcp" title="VCP 압축 — 최근 10일 변동폭 < 직전 30일×0.50 · 10일 폭 < 8% · 거래량 15% 이상 감소">VCP</span>');
+    if (r.wk_bull != null) out.push('<span class="xb' + (r.wk_bull >= 3 ? " wk" : (r.wk_bull <= 1 ? " dim" : "")) + '" title="주봉(W-FRI) 4박자 중 강세 개수 (3~4 = 큰 파도 상승)">주봉 ' + r.wk_bull + '/4</span>');
+    if (r.rr != null) out.push('<span class="xb' + (r.rr >= 2 ? " rr" : "") + '" title="손익비 R:R = (목표−현재) ÷ (현재−손절)">R:R ' + fmtRR(r.rr) + '</span>');
+    if (r.overheat === 1) out.push('<span class="xb warn" title="Sto %K ≥ 80 또는 RSI ≥ 70 — 추격 매수 주의">⚠️ 과열</span>');
+    if (r.ad && r.ad[0] != null && r.ad[0] < 15) out.push('<span class="xb warn" title="ADX ' + r.ad[0] + ' < 15 — 추세 없는 횡보">⚠️ 횡보(ADX<15)</span>');
+    if (r.earn_days != null && r.earn_days <= 7) out.push('<span class="xb warn" title="다음 실적까지 ' + r.earn_days + '일 — 실적 발표 전 변동성 주의">⚠️ 실적 D-' + r.earn_days + '</span>');
+    return out.join("");
+  }
+  function expertStripHTML(r) {
+    return '<div class="x-row">' + expertBadges(r) + '<span class="xb cta" title="탭하면 상세와 💎 모아 최종 의견 요청 버튼이 열립니다">💎 모아 최종 의견 →</span></div>';
+  }
+
   function cardHTML(r) {
     var chCls = r.ch > 0 ? "up" : r.ch < 0 ? "dn" : "fl";
     var beats = "";
@@ -187,10 +235,11 @@
     }
     var indHtml = "", maHtml = "";
     for (i = 0; i < 4; i++) { indHtml += indCell(r, i); maHtml += maCell(r, i); }
-    return '<button class="card" data-t="' + esc(r.t) + '" aria-label="' + esc(r.t + " " + r.n) + ' 상세 보기">' +
+    return '<button class="card" data-t="' + esc(r.t) + '" aria-label="' + esc(r.t + " " + r.n) + ' 상세 보기 · 💎 모아 최종 의견 요청">' +
       '<div class="c-row1"><div class="c-id"><span class="tk">' + esc(r.t) + '</span><span class="nm">' + esc(r.n) + '</span><span class="sec">' + esc(r.s) + '</span></div>' +
       '<div class="c-px"><span class="price">' + fmtPrice(r.p) + '</span><span class="chg ' + chCls + '">' + fmtChg(r.ch) + '</span></div></div>' +
       '<div class="c-row2">' + beats + '<span class="score">보물 ' + Math.round(r.sc) + '점</span></div>' +
+      expertStripHTML(r) +
       '<div class="glabel">4박자 크로스 게이지 <span>0 = 크로스 지점 · − = 시그널 아래</span></div>' +
       '<div class="g-grid">' + indHtml + '</div>' +
       '<div class="glabel">150·300 이평선 게이지 <span>0 = 터치 · 1칸=1% · +위 지지 ▲ / −아래 저항 ▼</span></div>' +
@@ -205,6 +254,8 @@
     var sum = "표시 <b>" + list.length + "</b>종목";
     if (S.exclHeld) sum += " · 보유 " + heldN + "종목 제외";
     if (S.partial) sum += " · <span class='loading-inline'>전체 목록 불러오는 중…</span>";
+    var exN = 0; for (var ek in S.ex) { if (S.ex[ek]) exN++; }
+    if (exN) sum += " · 전문가 필터 <b>" + exN + "</b>개";
     $("summary").innerHTML = sum + ' <span class="sl-legend"><i style="background:' + spectrumGradient() + '"></i>게이지 1칸=1단계, 가운데 선이 0(만남·크로스 지점)</span> ' + cmapLegend();
     $("list").innerHTML = list.map(cardHTML).join("");
     $("empty").hidden = list.length > 0;
@@ -224,15 +275,24 @@
 
   function loadAll() {
     if (MINI) {
-      // 1) /api/load 슬림(top 24) 이미 window.initialData 로 들어옴 → 곧바로 전체를 2쪽으로
-      return fetch("api/all?from=0&to=400", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (a) {
-        return fetch("api/all?from=400&to=800", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (b) {
-          var merged = (a.stocks || []).concat(b.stocks || []);
-          if (a.meta) S.meta = a.meta;
-          if (merged.length >= (a.total || merged.length)) { S.stocks = merged; S.partial = false; }
-          S.held = {}; ((S.meta && S.meta.held) || []).forEach(function (t) { S.held[t] = 1; });
-          renderMeta(); renderTabs(); render();
+      // 1) /api/load 슬림(top 24) 이미 window.initialData 로 들어옴 → 곧바로 전체를 페이지 루프로
+      var acc = [], meta0 = null, total0 = null;
+      function page(from) {
+        return fetch("api/all?from=" + from + "&to=" + (from + 400), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (pg) {
+          if (pg.meta) meta0 = pg.meta;
+          if (Array.isArray(pg.stocks)) acc = acc.concat(pg.stocks);
+          total0 = pg.total != null ? pg.total : acc.length;
+          var nextFrom = pg.to != null ? pg.to : (from + (pg.stocks ? pg.stocks.length : 0));
+          if (nextFrom > from && nextFrom < total0 && pg.stocks && pg.stocks.length > 0 && from < 10000) return page(nextFrom);
+          return null;
         });
+      }
+      return page(0).then(function () {
+        if (meta0) S.meta = meta0;
+        if (acc.length) S.stocks = acc;
+        S.partial = false;
+        S.held = {}; ((S.meta && S.meta.held) || []).forEach(function (t) { S.held[t] = 1; });
+        renderMeta(); renderTabs(); render();
       }).catch(function () { S.partial = false; render(); });
     }
     return fetch(FILES.data + "?v=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
@@ -319,8 +379,23 @@
     for (var i = 0; i < 4; i++) { var st = stOf(r, IND[i].k); beats.push(IND[i].nm + " " + STATE_TXT[st]); }
     return {
       ticker: r.t, name: r.n, price: r.p,
-      stage: beatCount(r) + "/4박자 (" + beats.join(" · ") + ")",
-      imminent_count: r.im || 0, crossed_count: r.cr || 0, beat_count: beatCount(r),
+      beat_count: beatCount(r), beat_summary: beatCount(r) + "/4박자 (" + beats.join(" · ") + ")",
+      beats: beats.join(" · "),
+      stage: r.stage != null ? r.stage : null,
+      stage_label: r.stage ? ("Stage " + r.stage + " · " + STAGES[r.stage].lb) : null,
+      tt_score: r.tt_score != null ? r.tt_score : null,
+      rs_pct: r.rs_pct != null ? r.rs_pct : null,
+      rvol: r.rvol != null ? r.rvol : null,
+      vcp: r.vcp != null ? r.vcp : null,
+      stop: r.stop != null ? r.stop : null,
+      target: r.target != null ? r.target : null,
+      rr: r.rr != null ? r.rr : null,
+      overheat: r.overheat != null ? r.overheat : null,
+      wk_bull: r.wk_bull != null ? r.wk_bull : null,
+      earn_days: r.earn_days != null ? r.earn_days : null,
+      atr14: r.atr14 != null ? r.atr14 : null,
+      pct_52h: r.pct_52h != null ? r.pct_52h : null,
+      imminent_count: r.im || 0, crossed_count: r.cr || 0,
       ma150d: r.m ? r.m[0] : null, ma300d: r.m ? r.m[1] : null, ma150w: r.m ? r.m[2] : null, ma300w: r.m ? r.m[3] : null,
       selected_at_kst: kstNow()
     };
@@ -353,6 +428,68 @@
       '</div>';
   }
 
+  /* ───────── 🛡️ 초보 방어 체크 (손절 · 목표 · 손익비) ───────── */
+  function riskBoxHTML(r) {
+    var stopPct = (r.stop != null && r.p) ? (r.stop / r.p - 1) * 100 : null;
+    var tgtPct = (r.target != null && r.p) ? (r.target / r.p - 1) * 100 : null;
+    var h = '<div class="risk-box"><div class="rk-grid">';
+    h += '<div class="rk"><span class="rk-lb">권장 손절 <i>1.5 ATR</i></span><span class="rk-v dn-c">' + (r.stop != null ? fmtPrice(r.stop) : "—") + '</span><span class="rk-s">' + (stopPct != null ? (stopPct >= 0 ? "+" : "") + stopPct.toFixed(1) + "%" : "") + (r.atr14 != null ? " · ATR " + fmtPrice(r.atr14) : "") + '</span></div>';
+    h += '<div class="rk"><span class="rk-lb">목표 <i>전고점 저항</i></span><span class="rk-v up-c">' + (r.target != null ? fmtPrice(r.target) : "—") + '</span><span class="rk-s">' + (tgtPct != null ? (tgtPct >= 0 ? "+" : "") + tgtPct.toFixed(1) + "%" : "") + '</span></div>';
+    h += '<div class="rk"><span class="rk-lb">손익비 <i>R:R</i></span><span class="rk-v' + (r.rr != null && r.rr >= 2 ? " gold" : "") + '">' + fmtRR(r.rr) + '</span><span class="rk-s">' + (r.rr != null ? (r.rr >= 2 ? "2배↑ 양호" : r.rr >= 1 ? "1배↑ 무난" : "1배 미만 불리") : "") + '</span></div>';
+    h += '</div>';
+    if (r.stage) {
+      h += '<div class="rk-line"><b class="xb stg' + r.stage + '">Stage ' + r.stage + ' · ' + STAGES[r.stage].lb + '</b><span>' + esc(STAGES[r.stage].desc) + '</span></div>';
+    }
+    var w = "";
+    if (r.overheat === 1) w += '<div class="rk-warn">⚠️ 과열 구간 — RSI ' + (r.rs ? r.rs[0] : "—") + ' · Sto %K ' + (r.st ? r.st[0] : "—") + ' (RSI≥70 또는 %K≥80). 추격 매수 주의!</div>';
+    if (r.ad && r.ad[0] != null && r.ad[0] < 15) w += '<div class="rk-warn">⚠️ 횡보 구간 — ADX ' + r.ad[0] + ' (&lt;15). 추세 확인 후 진입하세요.</div>';
+    if (r.earn_days != null && r.earn_days <= 7) w += '<div class="rk-warn">⚠️ 실적 D-' + r.earn_days + ' — 실적 발표 전 변동성 주의. 발표 후 확인도 방법입니다.</div>';
+    if (r.rr != null && r.rr < 1) w += '<div class="rk-warn">⚠️ 손익비 ' + fmtRR(r.rr) + ' — 목표가 가까워 보상 대비 위험이 큽니다.</div>';
+    h += w;
+    h += '<div class="rk-note">미너비니 추세 템플릿 <b>' + (r.tt_score != null ? r.tt_score + '/8' : '—') + '</b> 규칙 통과 · 52주 고점 대비 <b>' + (r.pct_52h != null ? r.pct_52h + '%' : '—') + '</b> · ' + (r.earn_days != null ? '실적 <b>D-' + r.earn_days + '</b>' : '실적 30일 밖/미확인') + '</div>';
+    h += '<div class="x-row">' + expertBadges(r) + '</div>';
+    h += '</div>';
+    return h;
+  }
+
+  /* ───────── 🧪 백테스트 성적표 (data/backtest.json) ───────── */
+  function ensureBacktest() {
+    if (S.bt) { renderBacktest(); return; }
+    if (S.btLoading) return;
+    S.btLoading = true;
+    fetch(FILES.bt + "?v=" + Date.now(), { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error("no bt"); return r.json(); })
+      .then(function (b) { S.btLoading = false; S.bt = b; renderBacktest(); })
+      .catch(function () { S.btLoading = false; renderBacktest(); });
+  }
+  function renderBacktest() {
+    var el = $("btBody"); if (!el) return;
+    var b = S.bt;
+    if (!b || !b.rows || !b.rows.length) {
+      el.innerHTML = '<div class="bt-err">백테스트 성적표를 불러오지 못했습니다. 잠시 후 다시 열어 주세요.</div>';
+      return;
+    }
+    var html = '';
+    if (b.insights && b.insights.length) {
+      html += '<ul class="bt-ins">' + b.insights.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join("") + '</ul>';
+    }
+    html += '<table class="bt-t"><thead><tr><th class="c-lb">조건</th><th class="c-n">표본</th><th>5일</th><th>10일</th><th>20일</th><th class="c-d">20일<br>MDD</th></tr></thead><tbody>';
+    var lastGrp = null;
+    b.rows.forEach(function (row) {
+      if (row.grp !== lastGrp) { html += '<tr class="bt-grp"><td colspan="6">' + esc(row.grp) + '</td></tr>'; lastGrp = row.grp; }
+      html += '<tr><td class="c-lb">' + esc(row.label) + '</td><td class="c-n">' + Number(row.n).toLocaleString("en-US") + '</td>';
+      [5, 10, 20].forEach(function (h) {
+        var w = row["h" + h + "_win"], a = row["h" + h + "_avg"];
+        html += '<td class="c-h"><b>' + (w == null ? "—" : w + "%") + '</b><i class="' + (a == null ? "" : (a >= 0 ? "up-c" : "dn-c")) + '">' + (a == null ? "" : (a >= 0 ? "+" : "") + a.toFixed(2) + "%") + '</i></td>';
+      });
+      var d = row.h20_dd;
+      html += '<td class="c-d">' + (d == null ? "—" : d.toFixed(1) + "%") + '</td></tr>';
+    });
+    html += '</tbody></table>';
+    html += '<p class="bt-cav">' + esc(b.caveats || "") + '</p>';
+    html += '<p class="bt-cav">기간 ' + esc(b.data_from || "—") + ' ~ ' + esc(b.data_to || "—") + ' · ' + (b.sample_tickers || 0) + '종목 · ' + (b.lookback_days || 0) + '거래일(' + (b.sample_step_days || 5) + '일 간격) · 갱신 ' + esc(String(b.updated_at_kst || "").slice(0, 16)) + '</p>';
+    el.innerHTML = html;
+  }
+
   function openModal(t) {
     var r = S.stocks.find(function (x) { return x.t === t; });
     if (!r) return;
@@ -364,27 +501,20 @@
     var chCls = r.ch > 0 ? "up" : r.ch < 0 ? "dn" : "fl";
     var indHtml = "", maHtml = "";
     for (var i = 0; i < 4; i++) { indHtml += bigIndCell(r, i); maHtml += bigMaCell(r, i); }
-    var action = "";
-    if (MINI) {
-      action = ""; // 미니앱은 정적 prompt 링크(#promptBtn)가 modal-foot 에 있음
-    } else {
-      action = '<div class="act-wrap"><button class="btn-copy" id="copyBtn">📋 모아 점검 요청 복사</button>' +
-        '<p class="act-hint">' + esc("보물섬에서 고른 " + r.t + " (" + r.n + ") 재무·시장 가능성·4박자 차트를 자세히 점검해 줘") + '</p></div>';
-    }
     $("sheet").innerHTML =
       '<div class="sheet-head"><div><div class="sh-t">' + esc(r.t) + '</div><div class="sh-n">' + esc(r.n) + ' · ' + esc(r.s) + (r.h ? ' · <b>보유 중</b>' : '') + '</div></div>' +
       '<div class="sh-p"><span class="sh-price">' + fmtPrice(r.p) + '</span><span class="sh-chg chg ' + chCls + '">' + fmtChg(r.ch) + '</span></div>' +
       '<button class="close-x" id="closeBtn" aria-label="닫기">✕</button></div>' +
       '<div class="sheet-sub"><span class="pill gold">보물 점수 <b>' + r.sc + '</b></span><span class="pill">4박자 <b>' + beatCount(r) + '/4</b> (직전 ' + r.im + ' · 돌파 ' + r.cr + ')</span><span class="pill">기준 <b>' + esc(S.meta.data_date) + '</b></span></div>' +
-      action +
+      '<div class="sect"><div class="sect-h"><h2>🛡️ 초보 방어 체크</h2><span>손절 · 목표 · 손익비</span></div>' + riskBoxHTML(r) + '</div>' +
       '<div class="sect"><div class="sect-h"><h2>4박자 크로스 게이지</h2><span>0 = 크로스 지점 · − 시그널 아래</span></div>' + cmapLegend() + '<div class="ma-grid">' + indHtml + '</div></div>' +
       '<div class="sect"><div class="sect-h"><h2>150·300 이평선 근접 게이지</h2><span>0 = 터치 · 1칸=1%</span></div><div class="ma-grid" id="maGridBig">' + maHtml + '</div><div id="maTable"></div></div>' +
       '<div class="sect"><div class="sect-h"><h2>삼성증권 4박자 차트</h2><span>최근 70봉 · ▲ 골든 / ▼ 데드</span></div><div id="charts"><div class="loading">차트 불러오는 중…</div></div></div>' +
+      '<div class="sect"><details class="bt-box" id="btBox"><summary><span class="bt-sum-t">🧪 백테스트 성적표</span><span class="bt-sum-s">전문가 필터 5종 실제 승률 · 탭해서 펼치기</span></summary><div id="btBody" class="bt-body"><div class="loading-s">불러오는 중…</div></div></details></div>' +
       '<p class="detail-note">지표 공식은 삼성증권 MPOP 화면 실측값(2026-12-30 AAPL: ADX 23.12 · MACD −1.34 · RSI 38.11 · Sto %K 73.11)으로 역검증해 소수 둘째 자리까지 일치합니다. 투자 조언이 아닌 참고용 스크리닝입니다.</p>';
     var cb = $("closeBtn"); if (cb) cb.onclick = closeModal;
-    var copyBtn = $("copyBtn");
-    if (copyBtn) copyBtn.onclick = function () { copyCheckRequest(r); };
-    if (MINI && $("modalFoot")) $("sheet").classList.add("has-foot");
+    if ($("modalFoot")) $("sheet").classList.add("has-foot");
+    if (S.bt) renderBacktest(); else ensureBacktest();
     $("sheet").scrollTop = 0;
 
     fetchDetail(t).then(function (det) {
@@ -398,8 +528,8 @@
   }
 
   function copyCheckRequest(r) {
-    var txt = "보물섬에서 고른 " + r.t + " (" + r.n + ") 재무·시장 가능성·4박자 차트를 자세히 점검해 줘";
-    function done() { toast("복사됨!"); }
+    var txt = "보물섬에서 고른 " + r.t + " (" + r.n + ") — 재무·시장 가능성·4박자 차트·Stage/RVOL/VCP/손익비(R:R)까지 종합해서 너의 최종 의견(매수 / 관망 / 말림)과 근거를 알려 줘";
+    function done() { toast("복사됨! 모아에게 붙여넣어 보내세요"); }
     function fallback() {
       try {
         var ta = document.createElement("textarea");
@@ -485,6 +615,13 @@
       else S.side = (S.side === f ? null : f);
       renderTabs(); render();
     });
+    var fx = $("filtersEx");
+    if (fx) fx.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-ex]"); if (!b) return;
+      var k = b.getAttribute("data-ex");
+      S.ex[k] = !S.ex[k];
+      renderTabs(); render();
+    });
     $("toggleHeld").addEventListener("change", function (e) {
       S.exclHeld = e.target.checked;
       e.target.closest(".switch").classList.toggle("on", S.exclHeld);
@@ -511,6 +648,8 @@
     });
     var pb = $("promptBtn");
     if (pb) pb.addEventListener("click", function () { saveSelection(S.cur); });
+    var cbtn = $("copyBtn");
+    if (cbtn) cbtn.addEventListener("click", function () { if (S.cur) copyCheckRequest(S.cur); });
     document.addEventListener("visibilitychange", function () {
       if (!document.hidden && MINI) loadAll();
     });
@@ -536,6 +675,7 @@
       loadAll().catch(function () { $("list").innerHTML = '<div class="empty">데이터를 불러오지 못했습니다. 새로고침해 주세요.</div>'; });
     }
     var sw = document.querySelector(".switch"); if (sw) sw.classList.toggle("on", S.exclHeld);
+    setTimeout(ensureBacktest, 300);
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();

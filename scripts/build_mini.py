@@ -21,8 +21,9 @@ APP_TEMPLATE = r'''"""🏝️ 보물섬 — 피클 미니앱 백엔드
 
 미니앱 페이지는 외부 호스트로 fetch 할 수 없어서, 여기서 GitHub Pages 데이터를 읽어 준다.
 - GET /api/load          : 요약(meta) + 상위 24종목(top) + 전체 수(total)   ← 첫 페인트(60KB 이하)
-- GET /api/all?from=&to= : 전체 종목 요약 페이지(기본 400개씩, 응답 192KB 한도 안전)
+- GET /api/all?from=&to= : 전체 종목 요약 페이지(기본 300개씩, 응답 192KB 한도 안전)
 - GET /api/detail?t=     : 종목별 최근 70봉 지표 시계열(미니차트)
+- GET /api/backtest      : 전문가 필터 5종 백테스트 성적표(data/backtest.json)
 
 소스: GitHub Pages data.json → raw.githubusercontent.com → DATA_DIR 캐시 → 내장 스냅샷(gzip+base64).
 공개 시세·지표만 다룬다. 개인 정보 없음.
@@ -54,22 +55,28 @@ DETAIL_SOURCES = [
     BASE + "data/detail/{t}.json",
     "https://raw.githubusercontent.com/tommyoon007/treasure-island/main/data/detail/{t}.json",
 ]
+BACKTEST_SOURCES = [
+    BASE + "data/backtest.json",
+    "https://raw.githubusercontent.com/tommyoon007/treasure-island/main/data/backtest.json",
+]
 HEADERS = {
     "User-Agent": "treasure-island-mini/1.0",
     "Accept": "application/json,text/plain,*/*",
     "Cache-Control": "no-cache",
 }
 LOAD_TOP = 24
-ALL_PAGE = 400
+ALL_PAGE = 300
 DATA_TTL = 120      # 초 — 이 시간 안의 캐시는 원격 재요청 없이 재사용
 DETAIL_TTL = 600
 TICKER_RE = re.compile(r"^[A-Z0-9\-]{1,8}$")
 
 BUNDLE_B64 = __BUNDLE__
 DETAIL_BUNDLE_B64 = __DETAIL_BUNDLE__
+BACKTEST_BUNDLE_B64 = __BT_BUNDLE__
 
 _bundle_cache = {"v": None}
 _detail_bundle_cache = {"v": None}
+_bt_bundle_cache = {"v": None}
 
 
 def data_dir():
@@ -102,6 +109,16 @@ def detail_bundle():
     if _detail_bundle_cache["v"] is None:
         _detail_bundle_cache["v"] = _decode_b64gz(DETAIL_BUNDLE_B64) or {}
     return _detail_bundle_cache["v"]
+
+
+def bt_bundle():
+    if _bt_bundle_cache["v"] is None:
+        _bt_bundle_cache["v"] = _decode_b64gz(BACKTEST_BUNDLE_B64) or {"rows": []}
+    return _bt_bundle_cache["v"]
+
+
+def valid_bt(d):
+    return isinstance(d, dict) and isinstance(d.get("rows"), list) and bool(d.get("rows"))
 
 
 def valid(d):
@@ -214,6 +231,30 @@ def detail():
     return jsonify(error="detail_unavailable", ticker=t), 404
 
 
+@app.get("/api/backtest")
+def backtest():
+    cp = os.path.join(data_dir(), "backtest.json")
+    try:
+        age = time.time() - os.path.getmtime(cp)
+        if age <= DATA_TTL:
+            cached = read_json(cp)
+            if valid_bt(cached):
+                return jsonify(cached)
+    except Exception:  # noqa: BLE001
+        pass
+    remote = fetch_json(BACKTEST_SOURCES)
+    if valid_bt(remote):
+        write_json(cp, remote)
+        return jsonify(remote)
+    try:
+        cached = read_json(cp)
+        if valid_bt(cached):
+            return jsonify(cached)
+    except Exception:  # noqa: BLE001
+        pass
+    return jsonify(bt_bundle())
+
+
 @app.get("/api/ping")
 def ping():
     return jsonify(ok=True)
@@ -262,15 +303,23 @@ def main():
     out = out[:i0] + new_tail + out[i1:]
     foot = (
         '<div class="sheet-foot" id="modalFoot">\n'
-        '        <a class="btn-prompt" id="promptBtn" href="prompt:보물섬에서 방금 고른 종목의 재무·시장 가능성·4박자 차트를 자세히 점검해 줘">📋 모아에게 점검 요청</a>\n'
-        '        <p class="fhint">지금 연 종목이 저장돼요. 누르면 모아가 재무·시장 가능성·4박자 차트를 자세히 점검합니다.</p>\n'
+        '        <a class="btn-prompt" id="promptBtn" href="prompt:보물섬에서 방금 고른 종목의 재무·시장 가능성·4박자 차트·Stage/손익비를 종합해 너의 최종 의견(매수/관망/말림)과 근거를 알려 줘" '
+        'title="재무 · 시장 가능성 · 4박자 · Stage/R:R 종합해 매수/관망/말림 판정">\n'
+        '          <span class="bp-t">💎 모아 최종 의견 요청</span>\n'
+        '          <span class="bp-s">재무 · 시장 가능성 · 4박자 · Stage/R:R 종합해 매수/관망/말림 판정</span>\n'
+        '        </a>\n'
+        '        <p class="fhint">연 종목 저장됨 · 누르면 💎 모아가 최종 의견(매수/관망/말림)을 판정해요</p>\n'
         '      </div>'
     )
-    out = out.replace("      <!--ACTION-->", "      " + foot)
+    fb = out.find("      <!--WEBFOOT:BEGIN-->")
+    fe = out.find("      <!--WEBFOOT:END-->")
+    if fb == -1 or fe == -1:
+        raise SystemExit("cannot locate WEBFOOT block")
+    out = out[:fb] + foot + out[fe + len("      <!--WEBFOOT:END-->"):]
     out = out.replace("자동 갱신: GitHub Actions가 미국장 마감 후 매일 06:40 KST(화~토)에 스캔 · ",
                       "피클 미니앱 · 자동 갱신: GitHub Actions가 미국장 마감 후 매일 06:40 KST(화~토)에 스캔 · ")
-    if "<!--ACTION-->" in out:
-        raise SystemExit("ACTION marker left")
+    if "<!--WEBFOOT:" in out:
+        raise SystemExit("WEBFOOT marker left")
 
     os.makedirs(MINI_DIR, exist_ok=True)
     with open(os.path.join(MINI_DIR, "index.html"), "w", encoding="utf-8") as f:
@@ -279,7 +328,14 @@ def main():
     # ── app.py ──
     b64 = gz_b64(bundle_obj)
     db64 = gz_b64(det)
-    py = APP_TEMPLATE.replace("__BUNDLE__", json.dumps(b64)).replace("__DETAIL_BUNDLE__", json.dumps(db64))
+    bt_path = os.path.join(ROOT, "data", "backtest.json")
+    if os.path.exists(bt_path):
+        bt = json.load(open(bt_path, encoding="utf-8"))
+    else:
+        bt = {"rows": []}
+    btb64 = gz_b64(bt)
+    py = (APP_TEMPLATE.replace("__BUNDLE__", json.dumps(b64)).replace("__DETAIL_BUNDLE__", json.dumps(db64))
+          .replace("__BT_BUNDLE__", json.dumps(btb64)))
     with open(os.path.join(MINI_DIR, "app.py"), "w", encoding="utf-8") as f:
         f.write(py)
     print("mini index.html %.0fKB · app.py %.0fKB (bundle %d stocks gz→b64 %.0fKB, detail %d gz→b64 %.0fKB)" % (
