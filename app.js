@@ -89,7 +89,9 @@
     /* 🏆 v10: TOP 5만 · 정렬 · 손익비(R:R) 초보자 설명 */
     top5: { t: "🏆 TOP 5만", d: "지금 필터와 정렬을 적용한 목록에서 맨 위 5종목만 보여 줘요. 후보가 많이 잡힐 때 앞 5개만 빠르게 훑어볼 때 써요.", p: "다시 누르면 전체 목록으로 돌아와요. 시황 프리셋·필터·검색을 바꿔도 이 설정은 그대로 유지돼요." },
     sort: { t: "정렬 (점수·손익비·근접도)", d: "목록 순서를 바꿔요. 점수순 = 보물 점수가 높은 순 · 손익비순 = 1원 위험으로 버는 돈(R:R)이 큰 순 · 근접도순 = 150·300 이평선에 가장 가까운 순이에요.", p: "금색으로 켜진 버튼이 지금 적용 중인 정렬이에요. 🏆 TOP 5만과 함께 쓰면 그 정렬의 상위 5종목만 보여요." },
-    rr: { t: "손익비 (R:R)", d: "1원 잃을 각오로 들어갔을 때 몇 원 벌 수 있는지 보여 줘요 (손절까지 −1 vs 전고점 목표까지 +N).", p: "보통 1:2 이상 괜찮고 1:3 이상이면 알짜 자리예요. 1:10 이상처럼 너무 큰 건 목표까지 오래 걸릴 수 있어요." }
+    rr: { t: "손익비 (R:R)", d: "1원 잃을 각오로 들어갔을 때 몇 원 벌 수 있는지 보여 줘요 (손절까지 −1 vs 전고점 목표까지 +N).", p: "보통 1:2 이상 괜찮고 1:3 이상이면 알짜 자리예요. 1:10 이상처럼 너무 큰 건 목표까지 오래 걸릴 수 있어요." },
+    /* 🏅 v13: 카드 순위 번호 배지 */
+    rankNo: { t: "순위 번호 (#1·#2·#3)", d: "현재 정렬(점수순·손익비순·근접도순) 기준 순위 번호예요. 1~3위는 금색으로 강조해요.", p: "정렬 버튼이나 🏆 TOP 5만·필터·검색을 바꾸면 지금 목록에서 #1부터 다시 매겨져요." }
   };
   function helpAttr(key) {
     var h = HELP[key]; if (!h) return "";
@@ -672,8 +674,10 @@
     }
   }
 
-  function cardHTML(r) {
+  function cardHTML(r, rank) {
     var chCls = r.ch > 0 ? "up" : r.ch < 0 ? "dn" : "fl";
+    var rankNo = (rank != null && rank > 0) ? Math.round(rank) : null;
+    var rankHtml = rankNo ? '<span class="rank-no' + (rankNo <= 3 ? " top3" : "") + '"' + helpAttr("rankNo") + ' aria-label="순위 ' + rankNo + '위">#' + rankNo + '</span>' : "";
     var beats = "";
     var rev = macdRevSummary(r);
     for (var i = 0; i < 4; i++) {
@@ -682,8 +686,8 @@
     }
     var indHtml = "", maHtml = "";
     for (i = 0; i < 4; i++) { indHtml += indCell(r, i); maHtml += maCell(r, i); }
-    return '<button class="card" data-t="' + esc(r.t) + '" aria-label="' + esc(r.t + " " + r.n) + ' 상세 보기 · 💎 모아 최종 의견 요청">' +
-      '<div class="c-row1"><div class="c-id"><span class="tk">' + esc(r.t) + '</span><span class="nm">' + esc(r.n) + '</span><span class="sec">' + esc(r.s) + '</span></div>' +
+    return '<button class="card" data-t="' + esc(r.t) + '" data-rank="' + (rankNo || "") + '" aria-label="' + esc((rankNo ? "#" + rankNo + " " : "") + r.t + " " + r.n) + ' 상세 보기 · 💎 모아 최종 의견 요청">' +
+      '<div class="c-row1"><div class="c-id">' + rankHtml + '<span class="tk">' + esc(r.t) + '</span><span class="nm">' + esc(r.n) + '</span><span class="sec">' + esc(r.s) + '</span></div>' +
       '<div class="c-px"><span class="price">' + fmtPrice(r.p) + '</span><span class="chg ' + chCls + '">' + fmtChg(r.ch) + '</span></div></div>' +
       zeroRowHTML(r, false) +
       '<div class="c-row2"' + helpAttr("cardBeats") + '>' + beats + '<span class="score">보물 ' + Math.round(r.sc) + '점</span></div>' +
@@ -727,7 +731,7 @@
         }).join("") +
       '</span></div>';
     $("summary").innerHTML = sum + tools + ' <span class="sl-legend"' + helpAttr("spectrum") + '><i style="background:' + spectrumGradient() + '"></i>게이지 1칸=1단계, 가운데 선이 0(만남·크로스 지점)</span> ' + cmapLegend();
-    $("list").innerHTML = list.map(cardHTML).join("");
+    $("list").innerHTML = list.map(function (r, i) { return cardHTML(r, i + 1); }).join("");
     var emptyEl = $("empty");
     if (list.length) {
       emptyEl.hidden = true; emptyEl.innerHTML = "";
