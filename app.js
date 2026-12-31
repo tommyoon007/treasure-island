@@ -56,7 +56,9 @@
     drawer: { t: "⚙️ 세부 필터", d: "150·300 근접, Stage 2, RVOL, VCP, 과열 제외, 주봉 일치, BB 스퀴즈 같은 추가 필터를 여기 접어 두었어요.", p: "누르면 펼쳐지고 다시 누르면 접혀요. 설명 모드에서는 자동으로 펼쳐져요." },
     asset: { t: "자산 구분 (전체 / ETF만 / 개별주)", d: "전체는 ETF와 개별주를 함께, ETF만은 지수·섹터 ETF 30개만, 개별주는 회사 주식만 보여 줘요.", p: "ETF만을 누르면 거장 엄선·보유 제외가 잠시 풀려서 SPY·QQQ까지 모두 보여요." },
     spectrum: { t: "색상환 스펙트럼 게이지", d: "왼쪽 회색(−10)은 시그널·이평선에서 한참 아래, 가운데 주황(0)은 만나는 지점, 오른쪽 보라(+10)는 위로 강하게 벗어난 상태예요.", p: "0에 가까울수록 크로스(만남)가 코앞이에요. 막대 1칸 = 1단계예요." },
-    cardBeats: { t: "4박자 상태 · 보물 점수", d: "1 ADX · 2 Sto · 3 RSI · 4 MACD 네 박자의 상태(관망·직전·돌파·상승)와 종합 점수 '보물 N점'이에요.", p: "보물 점수는 4박자 크로스(75점) + 이평선 근접(25점) + 품질 가점으로 계산해요." },
+    cardBeats: { t: "0 자리 + 4박자 상태 · 보물 점수", d: "0 자리(150·300선·실적 D-Day) → 1 ADX → 2 Sto → 3 RSI → 4 MACD(히스토그램 ↗반전 포함) 순서예요. 네 박자의 상태(관망·직전·돌파·상승)와 종합 점수 '보물 N점'을 보여 줘요.", p: "보물 점수는 4박자 크로스(75점) + 이평선 근접(25점) + 품질 가점으로 계산해요." },
+    zeroStep: { t: "0단계 자리 확인 (v12)", d: "4박자를 보기 전에 먼저 자리를 봐요 — 150·300 일·주선 4개 중 주가와 가장 가까운 선의 이격(%)과 방향(▲지지 / ▼저항), 그리고 실적 D-Day(30일 안)를 한 줄로 보여 줘요.", p: "실전 순서는 0 자리 확인(150·300선·실적 D-Day) → 1 ADX → 2 Sto → 3 RSI → 4 MACD(히스토그램 ↗반전 포함). 이평선이 받쳐 주는 자리(▲지지)이고 실적이 코앞이 아니면 더 편해요." },
+    macdRev: { t: "↗반전 · MACD 히스토그램 반전", d: "골든크로스를 끝까지 기다리지 않고, MACD 히스토그램(막대 = MACD − Signal)이 음수에서 줄어들다 위로 고개를 드는 순간에 붙는 짧은 힌트예요. 카드는 요약값(음수 & 전일 대비 0 쪽 접근), 상세 창은 data/detail 시계열로 전일 히스토그램과 비교해 정확히 계산해요.", p: "4박자 마지막 단계의 '미리 반등 자리' 힌트예요. 0단계 자리와 1~3박자가 좋을 때만 참고하세요." },
     cardBadges: { t: "카드 배지 (S2 · RS · R:R 등)", d: "S2=Stage 2 상승 추세, RS=상대 강도(1~99), RVOL=거래량 배수, VCP=압축, 주봉=주봉 4박자, R:R=손익비예요.", p: "배지는 조건을 통과했을 때만 켜져요. 각 배지의 정확한 조건은 상세 창에서 볼 수 있어요." },
     beatGauges: { t: "4박자 크로스 게이지", d: "가운데 주황 선이 0(시그널과 만나는 지점)이에요. 오른쪽으로 차면 시그널 위, 왼쪽으로 차면 아래예요.", p: "오른쪽 배지(▲ +3, ▼ −2)가 지금 위치를 숫자로 보여 줘요." },
     maGauges: { t: "150·300 이평선 게이지", d: "주가가 150일선·300일선에서 얼마나 떨어져 있는지 보여 줘요. 1칸 = 1%이고 가운데가 0(터치)이에요.", p: "오른쪽(▲)이면 이평선이 받쳐 주는 지지, 왼쪽(▼)이면 위에서 막는 저항이에요." },
@@ -593,18 +595,97 @@
     return '<div class="x-row"' + helpAttr("cardBadges") + '>' + expertBadges(r) + '<span class="xb cta"' + helpAttr("cta") + ' title="탭하면 상세와 💎 모아 최종 의견 요청 버튼이 열립니다">💎 모아 최종 의견 →</span></div>';
   }
 
+  /* ───────── 🏝️ v12: 0단계 자리 확인 + MACD 히스토그램 반전(↗반전) 힌트 ───────── */
+  function zeroSpot(r) {
+    if (!r || !r.m) return null;
+    var best = null;
+    for (var i = 0; i < 4; i++) {
+      var v = r.m[i];
+      if (v == null || !isFinite(v)) continue;
+      if (best == null || Math.abs(v) < Math.abs(best.v)) best = { i: i, v: Number(v) };
+    }
+    if (!best) return null;
+    best.lb = MAS[best.i].lb;
+    best.up = best.v >= 0;
+    return best;
+  }
+  /* 0 자리 줄 — 150·300 일·주선 중 가장 가까운 이격 + ▲지지/▼저항 + 실적 D-Day(있으면) */
+  function zeroRowHTML(r, modal) {
+    var z = zeroSpot(r);
+    if (!z) return "";
+    var pctTxt = (z.v >= 0 ? "+" : "") + z.v.toFixed(2) + "%";
+    var tip = "0단계 자리 확인 — 150·300 일·주선 중 가장 가까운 " + z.lb + " " + pctTxt + " (" + (z.up ? "지지 ▲" : "저항 ▼") + ")";
+    var h = '<div class="zero-row' + (modal ? " zero-modal" : "") + '"' + helpAttr("zeroStep") + ' title="' + esc(tip) + '">' +
+      '<span class="z-tag">0 자리</span>' +
+      '<span class="z-item z-ma ' + (z.up ? "sup" : "res") + '">' + z.lb + ' <b>' + pctTxt + '</b> ' + (z.up ? "▲지지" : "▼저항") + '</span>';
+    if (r.earn_days != null && isFinite(r.earn_days)) {
+      h += '<span class="z-item z-earn' + (r.earn_days <= 7 ? " warn" : "") + '" title="다음 실적까지 ' + r.earn_days + '일 — 실적 발표 전 변동성 주의">실적 D-' + r.earn_days + '</span>';
+    }
+    h += '</div>';
+    return h;
+  }
+  /* MACD 히스토그램 = MACD − Signal.
+     - 카드: data.json 의 mc(반올림)·id(전봉 대비 방향 코드)로 "음수 & 0 쪽 접근(상승)" 판정.
+     - 모달: data/detail/<T>.json 의 macd·msig 시계열로 hist[-2] → hist[-1] 을 정확히 계산·비교. */
+  function macdRevSummary(r) {
+    if (!r || !r.mc) return null;
+    var h = Number(r.mc[0]) - Number(r.mc[1]);
+    var dir = String(r.id || "ssss").charAt(3);
+    if (!isFinite(h)) return null;
+    if (h < 0 && dir === "a") return { hist: h, prev: null, approx: true };
+    return null;
+  }
+  function macdRevDetail(det) {
+    if (!det || !det.macd || !det.msig) return null;
+    var n = Math.min(det.macd.length, det.msig.length);
+    var cur = null, prev = null;
+    for (var i = n - 1; i >= 0; i--) {
+      var a = det.macd[i], b = det.msig[i];
+      if (a == null || b == null || !isFinite(a) || !isFinite(b)) continue;
+      if (cur == null) cur = a - b;
+      else { prev = a - b; break; }
+    }
+    if (cur == null || prev == null) return null;
+    if (cur < 0 && cur > prev) return { hist: cur, prev: prev, approx: false };
+    return null;
+  }
+  function macdRevTip(rev) {
+    if (!rev) return "";
+    if (rev.approx) return "MACD 히스토그램 반전 힌트 — 음수(" + rev.hist.toFixed(2) + ")에서 0 쪽으로 줄어들며 위로 고개를 듦 (요약값 기준 · 상세 창에서 전일값 확인)";
+    return "MACD 히스토그램 반전 힌트 — 음수에서 줄어들며 위로 고개를 듦 (" + rev.prev.toFixed(3) + " → " + rev.hist.toFixed(3) + ")";
+  }
+  function revCueHTML(rev, big) {
+    if (!rev) return "";
+    var h = '<span class="rev-cue' + (big ? " big" : "") + '"' + helpAttr("macdRev") + ' title="' + esc(macdRevTip(rev)) + '">↗반전</span>';
+    if (big) {
+      h += '<span class="rev-hist">' + (rev.approx ? ("히스토그램 " + rev.hist.toFixed(3) + " · 0 쪽 접근") : ("히스토그램 " + rev.prev.toFixed(3) + " → " + rev.hist.toFixed(3))) + '</span>';
+    }
+    return h;
+  }
+  function applyModalMacdRev(rev) {
+    var slots = document.querySelectorAll("#sheet [data-rev-slot]");
+    for (var i = 0; i < slots.length; i++) {
+      var el = slots[i];
+      var big = el.getAttribute("data-rev-slot") === "big";
+      el.innerHTML = revCueHTML(rev, big);
+      el.hidden = !rev;
+    }
+  }
+
   function cardHTML(r) {
     var chCls = r.ch > 0 ? "up" : r.ch < 0 ? "dn" : "fl";
     var beats = "";
+    var rev = macdRevSummary(r);
     for (var i = 0; i < 4; i++) {
       var st = stOf(r, IND[i].k);
-      beats += '<span class="beat s' + st + '"><span class="k">' + (i + 1) + '</span>' + IND[i].nm + ' ' + (st === 1 ? "⚡직전" : st === 2 ? "▲돌파" : st === 3 ? "↗상승" : "관망") + '</span>';
+      beats += '<span class="beat s' + st + '"><span class="k">' + (i + 1) + '</span>' + IND[i].nm + ' ' + (st === 1 ? "⚡직전" : st === 2 ? "▲돌파" : st === 3 ? "↗상승" : "관망") + (i === 3 && rev ? revCueHTML(rev, false) : "") + '</span>';
     }
     var indHtml = "", maHtml = "";
     for (i = 0; i < 4; i++) { indHtml += indCell(r, i); maHtml += maCell(r, i); }
     return '<button class="card" data-t="' + esc(r.t) + '" aria-label="' + esc(r.t + " " + r.n) + ' 상세 보기 · 💎 모아 최종 의견 요청">' +
       '<div class="c-row1"><div class="c-id"><span class="tk">' + esc(r.t) + '</span><span class="nm">' + esc(r.n) + '</span><span class="sec">' + esc(r.s) + '</span></div>' +
       '<div class="c-px"><span class="price">' + fmtPrice(r.p) + '</span><span class="chg ' + chCls + '">' + fmtChg(r.ch) + '</span></div></div>' +
+      zeroRowHTML(r, false) +
       '<div class="c-row2"' + helpAttr("cardBeats") + '>' + beats + '<span class="score">보물 ' + Math.round(r.sc) + '점</span></div>' +
       expertStripHTML(r) +
       '<div class="glabel">4박자 크로스 게이지 <span>0 = 크로스 지점 · − = 시그널 아래</span></div>' +
@@ -1085,6 +1166,7 @@
       '<div class="val">' + vals + '</div>' +
       gaugeHTML(g.step, "big") +
       '<div class="sd">' + dirHTML(g.dir, true) + ' <span class="sc-note">' + d.scale + '</span></div>' +
+      (i === 3 ? '<div class="rev-slot" data-rev-slot="big"' + (macdRevSummary(r) ? '' : ' hidden') + '>' + revCueHTML(macdRevSummary(r), true) + '</div>' : '') +
       '</div>';
   }
   function bigMaCell(r, i) {
@@ -1187,7 +1269,7 @@
       '<div class="sect" id="candleSect"><div class="sect-h"><h2>🕯️ 60일 미니 캔들</h2><span>최근 60거래봉 · 거래량 · 150/300일선</span></div><div id="candles" class="cd-box"><div class="loading-s">캔들 불러오는 중…</div></div></div>' +
       '<div class="sect"><div class="sect-h"><h2>🛡️ 초보 방어 체크</h2><span>손절 · 목표 · 손익비</span></div>' + riskBoxHTML(r) + '</div>' +
       '<div class="sect"><div class="sect-h"><h2>🧪 v6 거장 기법 4종</h2><span>BB · 다이버전스 · OBV · 패턴</span></div>' + v6BoxHTML(r) + '</div>' +
-      '<div class="sect"><div class="sect-h"><h2>4박자 크로스 게이지</h2><span>0 = 크로스 지점 · − 시그널 아래</span></div>' + cmapLegend() + '<div class="ma-grid">' + indHtml + '</div></div>' +
+      '<div class="sect"><div class="sect-h"><h2>4박자 크로스 게이지</h2><span>0 = 크로스 지점 · − 시그널 아래</span></div>' + zeroRowHTML(r, true) + cmapLegend() + '<div class="ma-grid">' + indHtml + '</div></div>' +
       '<div class="sect"><div class="sect-h"><h2>150·300 이평선 근접 게이지</h2><span>0 = 터치 · 1칸=1%</span></div><div class="ma-grid" id="maGridBig">' + maHtml + '</div><div id="maTable"></div></div>' +
       '<div class="sect"><div class="sect-h"><h2>삼성증권 4박자 차트</h2><span>최근 70봉 · ▲ 골든 / ▼ 데드</span></div><div id="charts"><div class="loading">차트 불러오는 중…</div></div></div>' +
       '<div class="sect"><details class="bt-box" id="btBox"><summary><span class="bt-sum-t">🧪 백테스트 성적표</span><span class="bt-sum-s">전문가 필터 5종 + v6 4종 실제 승률 · 탭해서 펼치기</span></summary><div id="btBody" class="bt-body"><div class="loading-s">불러오는 중…</div></div></details></div>' +
@@ -1240,14 +1322,15 @@
       { k: "rs", n: "3", name: "RSI(14) / Signal(6)", vals: "RSI " + r.rs[0] + " · Signal " + r.rs[1], st: r.rs[2], gi: 2,
         legend: '<span><i style="background:#ff5f70"></i>RSI</span><span><i style="background:#34d399"></i>Signal</span>' },
       { k: "mc", n: "4", name: "MACD(12,26) / Signal(9)", vals: "MACD " + r.mc[0] + " · Signal " + r.mc[1], st: r.mc[2], gi: 3,
-        legend: '<span><i style="background:#ff5f70"></i>MACD</span><span><i style="background:#34d399"></i>Signal</span>' }
+        legend: '<span><i style="background:#ff5f70"></i>MACD</span><span><i style="background:#34d399"></i>Signal</span>',
+        revSlot: '<span class="rev-slot rev-inline" data-rev-slot="chart"' + (macdRevDetail(det) ? '' : ' hidden') + '>' + revCueHTML(macdRevDetail(det), false) + '</span>' }
     ];
     defs.forEach(function (d) {
       var cdata = chartFor(d.k, det);
       var g = indGauge(r, d.gi);
       html += '<div class="beat-row">' +
         '<div class="beat-head"><span class="beat-step">' + d.n + '</span><span class="beat-name">' + d.name + '</span>' +
-        '<span class="beat s' + d.st + '">' + STATE_ICO[d.st] + STATE_TXT[d.st] + '</span>' +
+        '<span class="beat s' + d.st + '">' + STATE_ICO[d.st] + STATE_TXT[d.st] + '</span>' + (d.revSlot || '') +
         '<span class="beat-vals">' + d.vals + '</span></div>' +
         '<div class="legend">' + d.legend + '<span>· ' + IND[d.gi].scale + '</span></div>' +
         lineChart({ series: cdata.s, marks: cdata.m, refs: cdata.refs, zero: cdata.zero, aria: cdata.aria }) +
@@ -1260,6 +1343,7 @@
       lineChart({ h: 100, series: [{ v: det.c, c: "#ffe08a", w: 1.5 }, { v: det.ma20 || [], c: "#94a3b8", w: 1 }, { v: det.ma50 || [], c: "#f97316", w: 1 }, { v: det.ma150 || [], c: "#c084fc", w: 1.2 }, { v: det.ma300 || [], c: "#60a5fa", w: 1.2 }], aria: "주가 이평선" }) +
       '</div>';
     $("charts").innerHTML = html;
+    applyModalMacdRev(macdRevDetail(det));
 
     // 이평선 표 + 큰 게이지 값 갱신
     var ma = det.ma || {};

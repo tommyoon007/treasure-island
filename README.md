@@ -11,7 +11,8 @@
 **v8 화면 정리 + `?` 터치 설명 모드**(헤더 🔍 검색 · ? 설명 · ↻ 3버튼, 기본 화면엔 핵심만 · ⚙️ 세부 필터 서랍, 누르는 버튼·게이지마다 쉬운 설명 카드),
 **v9 `🎯 시황 프리셋`**(유동성 레이더·크래시 위험지수·Shadow v2·VIX·SPY 150일선 → `🤖 지금 장세 자동` + `📈 상승장` / `📉 조정·눌림목` / `🚨 공포·급락`),
 **v10 `🏆 TOP 5만` · 3방향 정렬(`점수순`/`손익비순`/`근접도순`) · 손익비(R:R) 초보자 설명**,
-**v11 `보유종목 포함` 디폴트 + 시황 프리셋과 `보유 종목 제외` 토글 분리**를 함께 제공한다.
+**v11 `보유종목 포함` 디폴트 + 시황 프리셋과 `보유 종목 제외` 토글 분리**,
+**v12 `0단계 자리 확인`(150·300선·실적 D-Day) + 4박자 `MACD` 히스토그램 `↗반전` 힌트**를 함께 제공한다.
 
 - 라이브: https://tommyoon007.github.io/treasure-island/
 - 피클 미니앱: `🏝️ 보물섬` (같은 UI, `mini-apps/treasure-island/`)
@@ -99,7 +100,7 @@ UI: `#filtersEx` 의 `flex-wrap` 칩(`Stage 2 상승` · `RVOL 1.5배↑` · `VC
 - `scripts/build_mini.py` — 웹 빌드에서 피클 미니앱(`mini-apps/treasure-island/`) 생성 (백테스트 API `/api/backtest` 포함)
 - `scripts/make_icons.py` — 보물상자 PWA 아이콘
 - `.github/workflows/update-data.yml` — 매일 06:40 KST(화~토) 미국장 마감 후 자동 스캔 + 커밋
-- `index.html · app.js · style.css · sw.js · manifest.webmanifest` — PWA (캐시 `treasure-island-v11`, 정적 자산 `?v=11`)
+- `index.html · app.js · style.css · sw.js · manifest.webmanifest` — PWA (캐시 `treasure-island-v12`, 정적 자산 `?v=12`)
 
 ## 상태 구분
 
@@ -164,3 +165,14 @@ UI: `#filtersEx` 의 `flex-wrap` 칩(`Stage 2 상승` · `RVOL 1.5배↑` · `VC
 - **`?` 설명 모드 문구 정합**: `HELP.held`("기본값은 꺼짐(보유 종목 포함)") · `HELP.regimeBar` · `HELP.presetAuto/Bull/Pullback/Crash`("보유 종목 포함/제외는 지금 설정 그대로 유지") 갱신.
 - 변경 파일: `app.js` · `index.html` · `sw.js` · `README.md` — `.github/workflows/update-data.yml` · `data/data.json` · `scripts/` 미변경.
 - 캐시 `sw.js` CACHE `treasure-island-v11`, 정적 자산 `?v=11`.
+
+## 🏝️ v12 0단계 자리 확인 + MACD 히스토그램 반전(↗반전) 힌트
+
+- **실전 순서**: `0 자리 확인(150·300선·실적 D-Day) → 1 ADX → 2 Sto → 3 RSI → 4 MACD(히스토그램 ↗반전 포함)`. 기존 점수 산식·필터·`data/data.json` 스키마·`scripts/scan.py`·`.github/workflows/update-data.yml` 은 변경 없음.
+- **`0 자리` 줄 (카드·상세 모달)**: `data.json` 의 기존 `m = [150일, 300일, 150주, 300주 이격 %]` 중 `|이격|` 이 가장 작은 선 하나를 골라 `0 자리` 배지 + `150일 +0.54% ▲지지`(또는 `▼저항`) 로 표시한다. `earn_days`(30일 안)가 있으면 `실적 D-8` 배지도 함께 붙는다(≤7일은 경고색). 카드는 `1~4박자` 칩 줄 바로 위, 상세 모달은 `4박자 크로스 게이지` 섹션의 게이지 바로 위에 한 줄로 들어간다(390px에서 `flex-wrap`, 넘침 없음).
+- **4단계 `MACD` 히스토그램 반전 `↗반전` cue**: 히스토그램 = `MACD − Signal`, 조건은 **음수(`hist < 0`)이면서 전일보다 상승(`hist[-1] > hist[-2]`)**.
+  - **카드**: `data.json` 에는 전일 히스토그램이 없으므로, 실제 있는 필드로 판정 — `mc[0] − mc[1] < 0` (반올림된 MACD·Signal 차이가 음수) 그리고 `id[3] === \"a\"` (전봉 대비 |MACD−Signal| 이 0 쪽으로 접근 = 위로 고개). 카드 `4 MACD` 칩 안에 작은 `↗반전` 배지로 표시한다. 2026-12-31 데이터 기준 777종목 중 138종목(정확 계산 143종목과 137종목 일치 · 놓침 6 · 오탐 1) — 요약 반올림·임계값(게이지 0.02 정규화) 때문.
+  - **상세 모달**: `data/detail/<T>.json` 의 `macd`·`msig` 시계열에서 마지막 두 봉의 히스토그램을 직접 계산해 정확히 판정한다. 불러온 뒤 MACD 큰 게이지 카드(히스토그램 수치 `−0.142 → −0.097` 포함)와 `삼성증권 4박자 차트` 의 4번 MACD 행에 `↗반전` 배지가 표시된다(요약값으로 먼저 그린 뒤 detail 로드 시 정확값으로 교체).
+- **`?` 설명 모드**: `HELP.cardBeats` 문구를 새 순서로 갱신하고 `HELP.zeroStep`(0단계 자리 확인) · `HELP.macdRev`(↗반전) 설명을 추가했다. 설명 모드에서 `0 자리` 줄과 `↗반전` 배지를 탭하면 각각의 설명 카드가 뜬다.
+- 변경 파일: `app.js` · `style.css` · `index.html` · `sw.js` · `README.md`.
+- 캐시 `sw.js` CACHE `treasure-island-v12`, 정적 자산 `?v=12`.
