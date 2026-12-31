@@ -1,6 +1,6 @@
 # 🏝️ 보물섬 — 미국 보물주 발굴
 
-미국 보유 종목(28개)을 뺀 **새 보물주**를 매일 찾는 PWA.
+미국 보유 종목(28개)을 **포함(기본)** 또는 제외해 **새 보물주**를 매일 찾는 PWA.
 삼성증권(mPOP) 해외주식 차트의 **4박자 지표**(ADX → Sto %K/%D → RSI/Signal → MACD/Signal)와
 **150·300 일·주 이동평균** 근접도를 `-10 ~ 0 ~ +10` 게이지로 보여 주고,
 **전문가 필터 5종**(Weinstein Stage · RVOL/VCP · ATR 손절·목표·R:R · 주봉 4박자 · 실적 D-Day),
@@ -10,7 +10,8 @@
 **ETF 30종목**(지수·섹터·매크로 — 상단 고정 ETF 바 + 전체/ETF만/개별주 필터),
 **v8 화면 정리 + `?` 터치 설명 모드**(헤더 🔍 검색 · ? 설명 · ↻ 3버튼, 기본 화면엔 핵심만 · ⚙️ 세부 필터 서랍, 누르는 버튼·게이지마다 쉬운 설명 카드),
 **v9 `🎯 시황 프리셋`**(유동성 레이더·크래시 위험지수·Shadow v2·VIX·SPY 150일선 → `🤖 지금 장세 자동` + `📈 상승장` / `📉 조정·눌림목` / `🚨 공포·급락`),
-**v10 `🏆 TOP 5만` · 3방향 정렬(`점수순`/`손익비순`/`근접도순`) · 손익비(R:R) 초보자 설명**을 함께 제공한다.
+**v10 `🏆 TOP 5만` · 3방향 정렬(`점수순`/`손익비순`/`근접도순`) · 손익비(R:R) 초보자 설명**,
+**v11 `보유종목 포함` 디폴트 + 시황 프리셋과 `보유 종목 제외` 토글 분리**를 함께 제공한다.
 
 - 라이브: https://tommyoon007.github.io/treasure-island/
 - 피클 미니앱: `🏝️ 보물섬` (같은 UI, `mini-apps/treasure-island/`)
@@ -38,7 +39,7 @@
 
 ## 🛡️ 거장 엄선 (기본 ON)
 
-첫 화면에서 **`보유 종목 제외`** 와 나란히 **ON** 으로 켜지는 마스터 필터:
+첫 화면에서 **`보유 종목 제외`** 스위치(기본 OFF = 보유 종목 포함)와 나란히 **ON** 으로 켜지는 마스터 필터:
 
 - **`stage === 2`** (Stage 2 상승 추세 — 하락 추세의 반등(dead-cat bounce) 제거)
 - **`overheat === 0`** (RSI < 70 & Sto %K < 80 — 과열 추격 금지)
@@ -98,7 +99,7 @@ UI: `#filtersEx` 의 `flex-wrap` 칩(`Stage 2 상승` · `RVOL 1.5배↑` · `VC
 - `scripts/build_mini.py` — 웹 빌드에서 피클 미니앱(`mini-apps/treasure-island/`) 생성 (백테스트 API `/api/backtest` 포함)
 - `scripts/make_icons.py` — 보물상자 PWA 아이콘
 - `.github/workflows/update-data.yml` — 매일 06:40 KST(화~토) 미국장 마감 후 자동 스캔 + 커밋
-- `index.html · app.js · style.css · sw.js · manifest.webmanifest` — PWA (캐시 `treasure-island-v10`, 정적 자산 `?v=10`)
+- `index.html · app.js · style.css · sw.js · manifest.webmanifest` — PWA (캐시 `treasure-island-v11`, 정적 자산 `?v=11`)
 
 ## 상태 구분
 
@@ -155,3 +156,11 @@ UI: `#filtersEx` 의 `flex-wrap` 칩(`Stage 2 상승` · `RVOL 1.5배↑` · `VC
 - **손익비(R:R) 초보자 설명**: 카드 `R:R` 배지(설명 모드에서 탭 가능)와 상세 모달 `🛡️ 초보 방어 체크` 아래 설명 줄이 같은 문구를 보여 준다 — 제목 **`손익비 (R:R)`** · 설명 "1원 잃을 각오로 들어갔을 때 몇 원 벌 수 있는지 보여 줘요 (손절까지 −1 vs 전고점 목표까지 +N)." · 팁 "보통 1:2 이상 괜찮고 1:3 이상이면 알짜 자리예요. 1:10 이상처럼 너무 큰 건 목표까지 오래 걸릴 수 있어요."
 - **`?` 설명 모드**: `🏆 TOP 5만`·정렬 세그먼트(`정렬 (점수·손익비·근접도)`)·카드 `R:R` 배지가 `data-help-title/desc/tip` 대상이며, 설명 모드에서는 눌러도 목록·정렬이 바뀌지 않고 설명 카드만 뜬다.
 - 캐시 `sw.js` CACHE `treasure-island-v10`, 정적 자산 `?v=10`.
+
+## 🛡️ v11 보유종목 포함 디폴트 · 시황 프리셋·보유 토글 분리
+
+- **`보유 종목 제외` 스위치 기본값 OFF(= 보유 종목 포함)**: `S.exclHeld` 초기값 `false`, `index.html` 의 `#swHeld` 는 `on` 클래스·`checked` 없이 시작한다. 첫 화면·프리셋 적용 직후 모두 보유 28종목이 목록에 포함된다.
+- **프리셋과 보유 토글 독립**: `PRESET_DEFS`(`bull`·`pullback`·`crash`)와 `applyPreset()` 에서 `exclHeld` 를 더 이상 덮어쓰지 않는다(`S.top5`·`S.sort` 처럼 사용자 설정 유지). `toggleHeld` 의 `change` 핸들러도 `S.preset = null` 로 프리셋을 해제하지 않는다. 빈 목록의 `보유 종목 포함` (`data-act="held-in"`) 도 프리셋 금색 표시를 유지한다.
+- **`?` 설명 모드 문구 정합**: `HELP.held`("기본값은 꺼짐(보유 종목 포함)") · `HELP.regimeBar` · `HELP.presetAuto/Bull/Pullback/Crash`("보유 종목 포함/제외는 지금 설정 그대로 유지") 갱신.
+- 변경 파일: `app.js` · `index.html` · `sw.js` · `README.md` — `.github/workflows/update-data.yml` · `data/data.json` · `scripts/` 미변경.
+- 캐시 `sw.js` CACHE `treasure-island-v11`, 정적 자산 `?v=11`.

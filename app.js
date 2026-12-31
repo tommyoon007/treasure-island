@@ -49,7 +49,7 @@
      상단 ? 버튼을 누르면 data-guide="on" 이 되고, data-help-title 이 붙은 요소를 태치하면 아래 카드에 제목·설명·팁이 뜬다. */
   var HELP = {
     pinBar: { t: "📌 지수·대표 ETF 바", d: "SPY·QQQ·IWM·DIA·SMH·TLT·GLD 같은 대표 ETF의 오늘 등락률을 한눈에 보여 줘요. 종목 옆 점 색은 4박자 중 몇 개가 켜졌는지 알려 줘요.", p: "설명 모드를 끄고 ETF를 누르면 그 ETF의 60일 차트와 게이지가 바로 열려요." },
-    held: { t: "보유 종목 제외", d: "내가 이미 가진 종목은 목록에서 빼 주는 스위치예요. 켜 두면 새로 살 후보만 보여요.", p: "기본값은 켜짐이에요. 보유 종목까지 보고 싶으면 이 스위치를 끄세요." },
+    held: { t: "보유 종목 제외", d: "내가 이미 가진 종목은 목록에서 빼 주는 스위치예요. 켜면 새로 살 후보만 보여요.", p: "기본값은 꺼짐(보유 종목 포함)이에요. 켜고 끄기를 바꿔도 시황 프리셋 금색 표시는 그대로 유지돼요." },
     master: { t: "🛡️ 거장 엄선", d: "상승 추세(Stage 2)이면서 과열이 아니고, 추세의 힘(ADX 15 이상)이 남아 있는 종목만 골라요.", p: "기본값은 켜짐이에요. 결과가 너무 적으면 끄고 전체 후보를 보세요." },
     refresh: { t: "↻ 새로고침", d: "최신 스캔 데이터를 다시 불러와요.", p: "잠시 기다렸다가 다시 눌러 보세요." },
     search: { t: "🔍 종목 검색", d: "티커(LW 등)나 회사 이름으로 원하는 종목을 찾아요. 평소엔 숨어 있다가 누르면 헤더 바로 아래에 펼쳐져요.", p: "다시 누르거나 ✕를 누르면 검색창이 다시 숨겨져요." },
@@ -78,11 +78,11 @@
     "ex:div": { t: "상승 다이버전스", d: "주가는 전보다 낮은 저점인데 RSI·MACD는 오히려 높아진 종목이에요.", p: "하락이 힘을 잃고 반등할 준비를 하는 신호예요." },
     "ex:obv": { t: "OBV 매집", d: "주가는 조용한데 거래량 흐름(OBV)이 꾸준히 올라가는 종목이에요.", p: "큰손이 조용히 모으는 신호로 봐요." },
     "ex:pat": { t: "W/컵 패턴", d: "W 이중바닥이나 컵앤핸들 모양이 보이는 종목을 골라요.", p: "바닥을 다지고 막 올라가려는 모양새예요." },
-    regimeBar: { t: "🎯 시황 프리셋 (v9)", d: "지금 시장 상황에 맞는 필터 조합을 버튼 하나로 켜 주는 기능이에요. 버튼을 누르면 보유 제외·거장 엄선 스위치, 탭, 자산 구분, 세부 필터가 한꺼번에 바뀌어요.", p: "금색으로 켜진 버튼이 지금 적용 중인 프리셋이에요. 그 뒤에 필터를 손으로 하나라도 바꾸면 금색 표시가 사라져요." },
-    presetAuto: { t: "🤖 지금 장세 자동", d: "유동성 레이더 점수 · 크래시 위험지수 · Shadow v2 · VIX · SPY 150일선 이격을 읽어 오늘 장세를 상승장 / 조정·눌림목 / 공포·급락 중 하나로 판단하고, 그에 맞는 프리셋을 바로 적용해요.", p: "버튼 옆 배지에 오늘의 추천(예: 추천 📉 조정·눌림목)이 보이고, 누르면 그 프리셋이 켜져요." },
-    presetBull: { t: "📈 상승장 프리셋", d: "보유 종목 제외 + 🛡️ 거장 엄선 ON + 과열 제외 + ⚡ 크로스 직전 탭을 켜요. 상승 추세가 건강할 때 힘 있는 후보만 골라요.", p: "자동 판단 조건: 크래시 위험 < 35 · Shadow v2 < 50 · VIX < 18 · 유동성 ≥ 45 · SPY 150일선 위(≥ 0%)." },
-    presetPullback: { t: "📉 조정·눌림목 프리셋", d: "보유 종목 제외 + 150·300 이평선 근접(±5%) + ▲ 지지 + 과열 제외 + 상승 다이버전스 + ⚡ 크로스 직전 탭을 켜요. 지수가 눌렸을 때 이평선이 받쳐 주는 자리만 골라요.", p: "급락은 아니지만 상승장 조건(유동성 ≥ 45 · SPY 150일선 위)이 아직 안 된 장세의 기본 추천이에요." },
-    presetCrash: { t: "🚨 공포·급락 프리셋", d: "보유 종목까지 포함하고 전체 탭에서 150·300 이평선 근접 + ▲ 지지 + 과열 제외만 남겨요. 급락장에서 내 보유 종목의 지지선과 바닥 후보를 넓게 봐요.", p: "자동 판단 조건: 크래시 위험 ≥ 60 · Shadow v2 ≥ 65 · VIX ≥ 28 · SPY 150일선 −5% 이하 · 유동성 < 30 중 하나라도 해당할 때." },
+    regimeBar: { t: "🎯 시황 프리셋 (v9)", d: "지금 시장 상황에 맞는 필터 조합을 버튼 하나로 켜 주는 기능이에요. 버튼을 누르면 🛡️ 거장 엄선 스위치, 탭, 자산 구분, 세부 필터가 한꺼번에 바뀌어요. 보유 종목 포함/제외는 바꾸지 않고 지금 그대로 둬요.", p: "금색으로 켜진 버튼이 지금 적용 중인 프리셋이에요. 보유 종목 제외 스위치를 켜고 꺼도 금색 표시는 그대로 유지되고, 다른 필터를 손으로 바꾸면 금색 표시가 사라져요." },
+    presetAuto: { t: "🤖 지금 장세 자동", d: "유동성 레이더 점수 · 크래시 위험지수 · Shadow v2 · VIX · SPY 150일선 이격을 읽어 오늘 장세를 상승장 / 조정·눌림목 / 공포·급락 중 하나로 판단하고, 그에 맞는 프리셋을 바로 적용해요.", p: "버튼 옆 배지에 오늘의 추천(예: 추천 📉 조정·눌림목)이 보이고, 누르면 그 프리셋이 켜져요. 보유 종목 포함/제외는 지금 설정 그대로 유지돼요." },
+    presetBull: { t: "📈 상승장 프리셋", d: "🛡️ 거장 엄선 ON + 과열 제외 + ⚡ 크로스 직전 탭을 켜요. 상승 추세가 건강할 때 힘 있는 후보만 골라요. 보유 종목 포함/제외는 지금 설정 그대로 유지돼요.", p: "자동 판단 조건: 크래시 위험 < 35 · Shadow v2 < 50 · VIX < 18 · 유동성 ≥ 45 · SPY 150일선 위(≥ 0%)." },
+    presetPullback: { t: "📉 조정·눌림목 프리셋", d: "150·300 이평선 근접(±5%) + ▲ 지지 + 과열 제외 + 상승 다이버전스 + ⚡ 크로스 직전 탭을 켜요. 지수가 눌렸을 때 이평선이 받쳐 주는 자리만 골라요. 보유 종목 포함/제외는 지금 설정 그대로 유지돼요.", p: "급락은 아니지만 상승장 조건(유동성 ≥ 45 · SPY 150일선 위)이 아직 안 된 장세의 기본 추천이에요." },
+    presetCrash: { t: "🚨 공포·급락 프리셋", d: "전체 탭에서 150·300 이평선 근접 + ▲ 지지 + 과열 제외만 남겨요. 급락장에서 지지선과 바닥 후보를 넓게 봐요. 보유 종목 포함/제외는 지금 설정 그대로 유지돼요.", p: "자동 판단 조건: 크래시 위험 ≥ 60 · Shadow v2 ≥ 65 · VIX ≥ 28 · SPY 150일선 −5% 이하 · 유동성 < 30 중 하나라도 해당할 때." },
     regimeStatus: { t: "오늘 시황 줄 (실시간 거시 요약)", d: "유동성 레이더 점수·등급, 크래시 위험지수(0~100), Shadow v2 점수·등급, VIX, SPY의 150일선 이격(%), 그리고 추천 프리셋을 한 줄로 보여 줘요.", p: "판단 규칙 — 🚨 공포·급락: 크래시 ≥ 60 또는 Shadow v2 ≥ 65 또는 VIX ≥ 28 또는 SPY 150일선 ≤ −5% 또는 유동성 < 30 · 📈 상승장: 급락 아님 + 크래시 < 35 + Shadow v2 < 50 + VIX < 18 + 유동성 ≥ 45 + SPY 150일선 ≥ 0% · 📉 조정·눌림목: 그 외." },
     /* 🏆 v10: TOP 5만 · 정렬 · 손익비(R:R) 초보자 설명 */
     top5: { t: "🏆 TOP 5만", d: "지금 필터와 정렬을 적용한 목록에서 맨 위 5종목만 보여 줘요. 후보가 많이 잡힐 때 앞 5개만 빠르게 훑어볼 때 써요.", p: "다시 누르면 전체 목록으로 돌아와요. 시황 프리셋·필터·검색을 바꿔도 이 설정은 그대로 유지돼요." },
@@ -102,7 +102,7 @@
 
   var S = {
     meta: null, stocks: [], held: {}, partial: false, total: null,
-    tab: "imminent", exclHeld: true, master: true, near: false, side: null, q: "", assetMode: "all",
+    tab: "imminent", exclHeld: false, master: true, near: false, side: null, q: "", assetMode: "all",
     ex: { s2: false, rvol: false, vcp: false, cool: false, wk: false, bb: false, div: false, obv: false, pat: false },
     bt: null, btLoading: false,
     cur: null, detail: null, detailT: null,
@@ -120,9 +120,10 @@
   ];
   var PRESET_EX_KEYS = ["s2", "rvol", "vcp", "cool", "wk", "bb", "div", "obv", "pat"];
   var PRESET_DEFS = {
-    bull: { lb: "📈 상승장", exclHeld: true, master: true, tab: "imminent", assetMode: "all", near: false, side: null, ex: { cool: true } },
-    pullback: { lb: "📉 조정·눌림목", exclHeld: true, master: false, tab: "imminent", assetMode: "all", near: true, side: "up", ex: { cool: true, div: true } },
-    crash: { lb: "🚨 공포·급락", exclHeld: false, master: false, tab: "all", assetMode: "all", near: true, side: "up", ex: { cool: true } }
+    /* v11: exclHeld(보유 종목 포함/제외)는 프리셋이 건드리지 않는 사용자 토글 — 프리셋은 S.top5·S.sort 처럼 그대로 유지 */
+    bull: { lb: "📈 상승장", master: true, tab: "imminent", assetMode: "all", near: false, side: null, ex: { cool: true } },
+    pullback: { lb: "📉 조정·눌림목", master: false, tab: "imminent", assetMode: "all", near: true, side: "up", ex: { cool: true, div: true } },
+    crash: { lb: "🚨 공포·급락", master: false, tab: "all", assetMode: "all", near: true, side: "up", ex: { cool: true } }
   };
   var REGIME_LABEL = { bull: "📈 상승장", pullback: "📉 조정·눌림목", crash: "🚨 공포·급락" };
   var REGIME_HELP = { auto: "presetAuto", bull: "presetBull", pullback: "presetPullback", crash: "presetCrash" };
@@ -390,7 +391,8 @@
     var key = id === "auto" ? currentRegimeKey() : id;
     if (!key || !PRESET_DEFS[key]) { toast("시황 데이터를 아직 불러오지 못했습니다"); return; }
     var p = PRESET_DEFS[key], i;
-    S.exclHeld = p.exclHeld; S.master = p.master; S.tab = p.tab; S.assetMode = p.assetMode;
+    /* v11: S.exclHeld 는 프리셋이 덮어쓰지 않는다(사용자 토글 유지) */
+    S.master = p.master; S.tab = p.tab; S.assetMode = p.assetMode;
     S.near = p.near; S.side = p.side;
     for (i = 0; i < PRESET_EX_KEYS.length; i++) { var k = PRESET_EX_KEYS[i]; S.ex[k] = !!p.ex[k]; }
     S.preset = id;
@@ -1365,8 +1367,8 @@
       else setGuide(false);
     }, true);
     $("toggleHeld").addEventListener("change", function (e) {
+      /* v11: 보유 종목 포함/제외 토글은 시황 프리셋과 독립 — S.preset 을 해제하지 않는다 */
       S.exclHeld = e.target.checked;
-      S.preset = null;
       e.target.closest(".switch").classList.toggle("on", S.exclHeld);
       render();
     });
@@ -1380,12 +1382,16 @@
     $("empty").addEventListener("click", function (e) {
       var b = e.target.closest("[data-act]"); if (!b) return;
       var act = b.getAttribute("data-act");
+      /* v11: held-in 은 보유 토글만 바꾸므로 프리셋 금색 표시를 유지한다 */
+      if (act === "held-in") {
+        S.exclHeld = false;
+        syncSwitchDom(); render(); return;
+      }
       if (act === "master-off") {
         S.master = false;
         for (var k in S.ex) S.ex[k] = false;
       } else if (act === "div-off") S.ex.div = false;
       else if (act === "tab-all") S.tab = "all";
-      else if (act === "held-in") S.exclHeld = false;
       else if (act === "cool-off") S.ex.cool = false;
       S.preset = null;
       syncSwitchDom(); renderTabs(); render();
