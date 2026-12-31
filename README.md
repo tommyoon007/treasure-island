@@ -13,7 +13,8 @@
 **v10 `🏆 TOP 5만` · 3방향 정렬(`점수순`/`손익비순`/`근접도순`) · 손익비(R:R) 초보자 설명**,
 **v11 `보유종목 포함` 디폴트 + 시황 프리셋과 `보유 종목 제외` 토글 분리**,
 **v12 `0단계 자리 확인`(150·300선·실적 D-Day) + 4박자 `MACD` 히스토그램 `↗반전` 힌트**,
-**v13 카드 순위 번호 배지(`#1`·`#2`·`#3` 금색 · 4위 이후 네이비 · 정렬/필터/검색 변경 시 즉시 재번호)**를 함께 제공한다.
+**v13 카드 순위 번호 배지(`#1`·`#2`·`#3` 금색 · 4위 이후 네이비 · 정렬/필터/검색 변경 시 즉시 재번호)**,
+**v14 백테스트 핵심 4종**(거장 엄선 Stage 2 요건 제거 · 눌림목 상승 다이버전스 필수 해제 · VCP 가점 0 · 0 자리 ▲지지 +1.5점)을 함께 제공한다.
 
 - 라이브: https://tommyoon007.github.io/treasure-island/
 - 피클 미니앱: `🏝️ 보물섬` (같은 UI, `mini-apps/treasure-island/`)
@@ -43,13 +44,13 @@
 
 첫 화면에서 **`보유 종목 제외`** 스위치(기본 OFF = 보유 종목 포함)와 나란히 **ON** 으로 켜지는 마스터 필터:
 
-- **`stage === 2`** (Stage 2 상승 추세 — 하락 추세의 반등(dead-cat bounce) 제거)
+- ~~**`stage === 2`**~~ — **v14에서 제거**(37만 건 백테스트: Stage 4 4박자 반등이 Stage 2보다 20일 승률 +4.5pp·평균 +0.86%p). `HELP.master` 문구도 "비과열 + ADX ≥ 15"로 정합
 - **`overheat === 0`** (RSI < 70 & Sto %K < 80 — 과열 추격 금지)
 - **`ADX ≥ 15`** (횡보·톱니다리 제거)
 - 조건에 맞는 종목이 0이면 **`🛡️ 거장 엄선 0종목`** 안내와 함께 **`전체 보기 (거장 필터 끄기)`** 1탭 버튼을 보여 준다.
-- 순위는 종합 보물 점수(4박자 75 + 150·300 이평 근접 25 + 품질 보너스 ≤6: `RVOL≥1.5` +2 · `VCP` +1.5 · `주봉 3~4` +1.5 · `R:R≥2` +1, 100 상한 + v6 승격 신호 가점) 순.
+- 순위는 종합 보물 점수(4박자 75 + 150·300 이평 근접 25 + 품질 보너스 ≤6: `RVOL≥1.5` +2 · `주봉 3~4` +1.5 · `R:R≥2` +1 · `0 자리 ▲지지 ±5%` +1.5 · `VCP` 가점은 v14부터 0, 100 상한 + v6 승격 신호 가점) 순.
 - 개별 칩(`Stage 2 상승` · `RVOL 1.5배↑` · `VCP 압축` · `과열 제외` · `주봉 일치(3~4)` + v6 4종 `BB 스퀴즈` · `상승 다이버전스` · `OBV 매집` · `W/컵 패턴`)으로 자유롭게 추가 조합 가능.
-- **v6 승격 결과(2026-12-31 실측)**: 4종 모두 승격 기준(20일 승률 우위 ≥ +1.0%p & n ≥ 200) 미달 → **전부 정보 표시만**, 🛡️ 거장 엄선 조건·종합 점수는 v5 그대로.
+- **v6 승격 결과(2026-12-31 실측)**: 4종 모두 승격 기준(20일 승률 우위 ≥ +1.0%p & n ≥ 200) 미달 → **전부 정보 표시만**.
 
 ## 전문가 필터 5종 (data.json 종목 레코드 추가 키 — 기존 키 변경 없음)
 
@@ -101,7 +102,7 @@ UI: `#filtersEx` 의 `flex-wrap` 칩(`Stage 2 상승` · `RVOL 1.5배↑` · `VC
 - `scripts/build_mini.py` — 웹 빌드에서 피클 미니앱(`mini-apps/treasure-island/`) 생성 (백테스트 API `/api/backtest` 포함)
 - `scripts/make_icons.py` — 보물상자 PWA 아이콘
 - `.github/workflows/update-data.yml` — 매일 06:40 KST(화~토) 미국장 마감 후 자동 스캔 + 커밋
-- `index.html · app.js · style.css · sw.js · manifest.webmanifest` — PWA (캐시 `treasure-island-v12`, 정적 자산 `?v=12`)
+- `index.html · app.js · style.css · sw.js · manifest.webmanifest` — PWA (캐시 `treasure-island-v14`, 정적 자산 `?v=14`)
 
 ## 상태 구분
 
@@ -187,3 +188,16 @@ UI: `#filtersEx` 의 `flex-wrap` 칩(`Stage 2 상승` · `RVOL 1.5배↑` · `VC
 - 기존 점수 산식·필터·프리셋·`data/data.json`·`scripts/scan.py`·`.github/workflows/` 변경 없음.
 - 변경 파일: `app.js` · `style.css` · `index.html` · `sw.js` · `README.md`.
 - 캐시 `sw.js` CACHE `treasure-island-v13`, 정적 자산 `?v=13`.
+
+## 🚀 v14 백테스트 핵심 4종 (37만 건 단기 스윙 백테스트 반영)
+
+근거: `docs/treasure-island-backtest-sim-2026-12-31.md` (2025-01-02 ~ 2026-12-30, 746개별주 × 500거래일 = 370,243 stock-days, 5·10·20거래일). 사용자 승인 카드: "🚀 핵심만 바로 반영 (눌림목 div 해제 + VCP 가점 0 + 0자리 +1.5점 + 상승장 Stage2 완화)".
+
+1. **🛡️ 거장 엄선(`masterOK`) Stage 2 요건 제거** — `app.js` `masterOK(r)` = `r.overheat === 0 && r.ad != null && r.ad[0] != null && r.ad[0] >= 15`. `HELP.master` · 태그 툴팁 · 빈 화면 문구도 "비과열 + ADX ≥ 15"로 정합. 기본 화면의 '거장 엄선' 토글과 📈 상승장 프리셋 모두 적용.
+2. **📉 조정·눌림목 프리셋 `div` 필수 해제** — `PRESET_DEFS.pullback.ex` = `{ cool: true }`. `상승 다이버전스` 카드 배지·세부 필터 칩(`ex.div`)은 그대로 두고 프리셋만 켜지 않는다. `HELP.presetPullback` 문구 갱신.
+3. **VCP 품질 가점 1.5 → 0** — `scripts/scan.py` `qbonus` 에서 `vcp` 제거(표시 배지·`VCP 압축` 필터는 유지).
+4. **0단계 자리 ▲지지 ±5% 품질 가점 +1.5** — 150·300 일·주선 이격 4개 중 `|이격|` 최소인 선의 이격이 `0% ≤ 이격 ≤ 5%` 이면 `qbonus += 1.5`(앱 `0 자리` 줄의 ▲지지와 같은 값). 하드 필터가 아니라 가점.
+5. **`data/data.json` 777종목 `sc` 즉시 재계산** — 기존 스코어 공식(구 규칙)이 777/777 정확히 재현됨을 확인한 뒤 새 규칙으로 `sc` 만 갱신하고 동일 키(`-sc, -(im+cr), t`)로 재정렬. `meta.criteria.quality_bonus` · `meta.criteria.master_filter` · `meta.expert.zero_support` 문구만 갱신(시세·다른 필드·`.github/workflows/update-data.yml` 무변경). 변경 243/777종목, 0 자리 ▲지지 해당 209종목, 100 상한 도달 0.
+6. **캐시 v14** — `sw.js` `CACHE = "treasure-island-v14"`, `index.html` `style.css?v=14` · `app.js?v=14`, 푸터 v14 요약 1줄 추가.
+- 유지(변경 없음): SPY 150일선 기준선 · MACD ↗반전 표시(가중치 0) · v13 순위 번호 배지 · v12 `0 자리` 줄 · v11 보유 종목 포함 기본·프리셋 독립 · v10 TOP 5만/3방향 정렬 · v8 `?` 설명 모드·세부 필터 서랍.
+- 변경 파일: `app.js` · `index.html` · `sw.js` · `scripts/scan.py` · `data/data.json` · `README.md`.

@@ -971,8 +971,13 @@ def main():
             qbonus = 0.0
             if rvol is not None and rvol >= 1.5:
                 qbonus += 2.0
-            if vcp == 1:
-                qbonus += 1.5
+            # v14: VCP 품질 가점 제거(1.5 → 0) — 2026년 승20 46.9%·평균 −0.13% (표시 배지·필터만 유지)
+            # v14: 0단계 자리(150·300 일·주선 중 가장 가까운 선이 +0% ~ +5% ▲지지) 품질 가점 +1.5
+            z_vals = [dv for dv in (d150, d300, w150, w300) if dv is not None]
+            if z_vals:
+                z_near = min(z_vals, key=abs)
+                if z_near >= 0 and abs(z_near) <= 5.0:
+                    qbonus += 1.5
             if wkb is not None and wkb >= 3:
                 qbonus += 1.5
             if rr is not None and rr >= 2.0:
@@ -1239,8 +1244,8 @@ def main():
                 "adx_trend": 20, "adx_chop": 15,
                 "rs_window": "12개월(252거래봉), 부족 시 6개월(126봉)",
                 "earn_window_days": 30,
-                "quality_bonus": {"rvol_ge_1.5": 2.0, "vcp": 1.5, "wk_bull_ge_3": 1.5, "rr_ge_2.0": 1.0, "cap": 100},
-                "master_filter": "거장 엄선 = Stage 2 + 비과열(overheat=0) + ADX>=15",
+                "quality_bonus": {"rvol_ge_1.5": 2.0, "vcp": 0.0, "zero_support_ge_0_le_5": 1.5, "wk_bull_ge_3": 1.5, "rr_ge_2.0": 1.0, "cap": 100},
+                "master_filter": "거장 엄선 = 비과열(overheat=0) + ADX>=15 (v14: Stage 2 요건 제거)",
                 "v6_bonus_pts": V6_BONUS_PTS,
             },
             "v6_criteria": v6_criteria_text(),
@@ -1258,6 +1263,7 @@ def main():
                 "rs_pct": "12개월 수익률 유니버스 백분위 1~99 (높을수록 강함)",
                 "rvol": "최근 거래량 ÷ 직전 20거래일 평균 거래량 (장중이면 부분 거래량)",
                 "vcp": "VCP 압축: 최근 10일 변동폭 < 직전 30일 변동폭×0.50 이고 10일 변동폭 < 8% 이며 10일 평균거래량 < 직전 30일×0.85 이면 1",
+                "zero_support": "v14 품질 가점 +1.5 · 0단계 자리 ▲지지 — 150·300 일·주선 이격 4개 중 |이격| 이 가장 작은 선의 이격이 0% 이상 5% 이하 (앱 0 자리 ▲지지와 같은 값)",
                 "atr14": "ATR(14)=EMA(TR,14) USD",
                 "stop": "권장 손절 = 종가 − 1.5×ATR14",
                 "target": "현재가 위 최근접 저항(60일·52주 고점 중) — 신고가면 종가 + 3×ATR14",
