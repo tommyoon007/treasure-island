@@ -54,7 +54,7 @@
     refresh: { t: "↻ 새로고침", d: "최신 스캔 데이터를 다시 불러와요.", p: "잠시 기다렸다가 다시 눌러 보세요." },
     search: { t: "🔍 종목 검색", d: "티커(LW 등)나 회사 이름으로 원하는 종목을 찾아요. 평소엔 숨어 있다가 누르면 헤더 바로 아래에 펼쳐져요.", p: "다시 누르거나 ✕를 누르면 검색창이 다시 숨겨져요." },
     drawer: { t: "⚙️ 세부 필터", d: "150·300 근접, Stage 2, RVOL, VCP, 과열 제외, 주봉 일치, BB 스퀴즈 같은 추가 필터를 여기 접어 두었어요.", p: "누르면 펼쳐지고 다시 누르면 접혀요. 설명 모드에서는 자동으로 펼쳐져요." },
-    asset: { t: "자산 구분 (전체 / ETF만 / 개별주)", d: "전체는 ETF와 개별주를 함께, ETF만은 지수·섹터 ETF 30개만, 개별주는 회사 주식만 보여 줘요.", p: "ETF만을 누르면 거장 엄선·보유 제외가 잠시 풀려서 SPY·QQQ까지 모두 보여요." },
+    asset: { t: "자산 구분 (전체 / 주식만 / ETF)", d: "전체는 ETF와 주식(개별주)을 함께, 주식만은 회사 주식만, ETF는 지수·섹터·매크로 ETF 30개만 보여 줘요.", p: "ETF를 누르면 거장 엄선·보유 제외가 잠시 풀려서 SPY·QQQ까지 모두 보여요. 다른 자산으로 돌아오면 보던 탭으로 복귀하고, 마지막 선택은 기억해 새로고침해도 유지돼요." },
     spectrum: { t: "색상환 스펙트럼 게이지", d: "왼쪽 회색(−10)은 시그널·이평선에서 한참 아래, 가운데 주황(0)은 만나는 지점, 오른쪽 보라(+10)는 위로 강하게 벗어난 상태예요.", p: "0에 가까울수록 크로스(만남)가 코앞이에요. 막대 1칸 = 1단계예요." },
     cardBeats: { t: "0 자리 + 4박자 상태 · 보물 점수", d: "0 자리(150·300선·실적 D-Day) → 1 ADX → 2 Sto → 3 RSI → 4 MACD(히스토그램 ↗반전 포함) 순서예요. 네 박자의 상태(관망·직전·돌파·상승)와 종합 점수 '보물 N점'을 보여 줘요.", p: "보물 점수는 4박자 크로스(75점) + 이평선 근접(25점) + 품질 가점(최대 +6: RVOL≥1.5 +2 · 주봉 3~4 +1.5 · R:R≥2 +1 · 0 자리 ▲지지 ±5% +1.5, VCP 가점은 v14부터 0)으로 계산해요." },
     zeroStep: { t: "0단계 자리 확인 (v12)", d: "4박자를 보기 전에 먼저 자리를 봐요 — 150·300 일·주선 4개 중 주가와 가장 가까운 선의 이격(%)과 방향(▲지지 / ▼저항), 그리고 실적 D-Day(30일 안)를 한 줄로 보여 줘요.", p: "실전 순서는 0 자리 확인(150·300선·실적 D-Day) → 1 ADX → 2 Sto → 3 RSI → 4 MACD(히스토그램 ↗반전 포함). 이평선이 받쳐 주는 자리(▲지지)이고 실적이 코앞이 아니면 더 편해요." },
@@ -104,9 +104,16 @@
     el.setAttribute("data-help-tip", h.p);
   }
 
+  // 🧭 v15 자산 필터 [전체 / 주식만 / ETF] — 마지막 선택을 기기에 기억(localStorage, 기본 all)
+  var ASSET_KEY = "ti_asset_mode_v1";
+  function loadAssetMode() {
+    try { var v = localStorage.getItem(ASSET_KEY); if (v === "stock" || v === "etf" || v === "all") return v; } catch (e) { /* ignore */ }
+    return "all";
+  }
+  function saveAssetMode() { try { localStorage.setItem(ASSET_KEY, S.assetMode); } catch (e) { /* ignore */ } }
   var S = {
     meta: null, stocks: [], held: {}, partial: false, total: null,
-    tab: "imminent", exclHeld: false, master: true, near: false, side: null, q: "", assetMode: "all",
+    tab: "imminent", exclHeld: false, master: true, near: false, side: null, q: "", assetMode: loadAssetMode(),
     ex: { s2: false, rvol: false, vcp: false, cool: false, wk: false, bb: false, div: false, obv: false, pat: false },
     bt: null, btLoading: false,
     cur: null, detail: null, detailT: null,
@@ -115,7 +122,9 @@
     /* 🎯 v9: 시황 자동 프리셋 — regime(data.json) · 실시간 보정값 · 적용 중인 프리셋(auto|bull|pullback|crash|null) */
     regime: null, regimeLive: null, preset: null,
     /* 🏆 v10: TOP 5만 토글(기본 OFF) · 정렬(score|rr|near, 기본 score) */
-    top5: false, sort: "score"
+    top5: false, sort: "score",
+    /* 🧭 v15: ETF 자산 필터가 탭을 전체로 자동 전환할 때 원래 탭 기억 → 다른 자산으로 돌아오면 복귀 */
+    prevTab: null, etfAutoTab: false
   };
   var SORTS = [
     { k: "score", lb: "점수순" },
@@ -297,9 +306,9 @@
     var fb = '<span class="asset-wrap" role="group" aria-label="자산 구분"' + helpAttr("asset") + '>' +
       '<span class="seg-lb">자산</span>' +
       '<span class="chip-seg">' +
-      '<button class="chip seg' + (S.assetMode === "all" ? " on" : "") + '" data-f="asset:all">전체</button>' +
-      '<button class="chip seg' + (S.assetMode === "etf" ? " on" : "") + '" data-f="asset:etf">ETF만</button>' +
-      '<button class="chip seg' + (S.assetMode === "stock" ? " on" : "") + '" data-f="asset:stock">개별주</button>' +
+      '<button class="chip seg' + (S.assetMode === "all" ? " on" : "") + '" data-f="asset:all" aria-pressed="' + (S.assetMode === "all" ? "true" : "false") + '">전체</button>' +
+      '<button class="chip seg' + (S.assetMode === "stock" ? " on" : "") + '" data-f="asset:stock" aria-pressed="' + (S.assetMode === "stock" ? "true" : "false") + '">주식만</button>' +
+      '<button class="chip seg' + (S.assetMode === "etf" ? " on" : "") + '" data-f="asset:etf" aria-pressed="' + (S.assetMode === "etf" ? "true" : "false") + '">ETF</button>' +
       '</span></span>';
     fb += '<button class="chip drawer-toggle' + (S.drawer ? " open" : "") + (inn ? " has-on" : "") + '" id="drawerToggle" type="button" aria-expanded="' + (S.drawer ? "true" : "false") + '"' + helpAttr("drawer") + '>' +
       '⚙️ 세부 필터' + (inn ? ' <b class="dt-n">(' + inn + ')</b>' : '') + ' <span class="dt-arrow">' + (S.drawer ? "▾" : "▸") + '</span></button>';
@@ -398,7 +407,8 @@
     if (!key || !PRESET_DEFS[key]) { toast("시황 데이터를 아직 불러오지 못했습니다"); return; }
     var p = PRESET_DEFS[key], i;
     /* v11: S.exclHeld 는 프리셋이 덮어쓰지 않는다(사용자 토글 유지) */
-    S.master = p.master; S.tab = p.tab; S.assetMode = p.assetMode;
+    S.master = p.master; S.tab = p.tab; S.assetMode = p.assetMode; saveAssetMode();
+    S.prevTab = null; S.etfAutoTab = false;
     S.near = p.near; S.side = p.side;
     for (i = 0; i < PRESET_EX_KEYS.length; i++) { var k = PRESET_EX_KEYS[i]; S.ex[k] = !!p.ex[k]; }
     S.preset = id;
@@ -713,8 +723,8 @@
     var exN = 0; for (var ek in S.ex) { if (S.ex[ek]) exN++; }
     var notes = [];
     if (S.top5) notes.push("TOP 5");
-    if (S.assetMode === "etf") notes.push("ETF만 · 거장·보유 필터 해제");
-    else if (S.assetMode === "stock") notes.push("개별주만");
+    if (S.assetMode === "etf") notes.push("ETF · 거장·보유 필터 해제");
+    else if (S.assetMode === "stock") notes.push("주식만");
     if (S.exclHeld && S.assetMode !== "etf") notes.push("보유 " + heldN + "종목 제외");
     if (S.master && S.assetMode !== "etf") notes.push("🛡️ 거장 엄선 ON");
     var innN = activeInnerCount();
@@ -740,11 +750,11 @@
     } else {
       emptyEl.hidden = false;
       var ehtml = "";
-      if (S.master) {
+      if (S.master && S.assetMode !== "etf") {
         ehtml += '<div class="empty-t">🛡️ 거장 엄선 <b>0종목</b> — 지금은 비과열 · ADX≥15를 모두 만족하는 종목이 없습니다.</div>' +
           '<button class="chip ex on" type="button" data-act="master-off">전체 보기 (거장 필터 끄기)</button>';
       } else {
-        ehtml += '<div class="empty-t">' + (S.tab === "perfect" ? "지금 4박자 만점 종목이 없습니다. 다른 탭을 눌러 보세요." : "조건에 맞는 종목이 없습니다. 필터를 풀어 보세요.") + '</div>';
+        ehtml += '<div class="empty-t">' + (S.assetMode === "etf" ? "조건에 맞는 ETF가 없습니다. 다른 탭·필터를 눌러 보세요." : (S.tab === "perfect" ? "지금 4박자 만점 종목이 없습니다. 다른 탭을 눌러 보세요." : "조건에 맞는 종목이 없습니다. 필터를 풀어 보세요.")) + '</div>';
       }
       if (S.preset) {
         var acts = [];
@@ -1377,15 +1387,29 @@
   function bind() {
     $("tabs").addEventListener("click", function (e) {
       var b = e.target.closest("[data-tab]"); if (!b) return;
-      S.tab = b.getAttribute("data-tab"); S.preset = null; renderTabs(); render();
+      S.tab = b.getAttribute("data-tab");
+      if (S.assetMode === "etf") { S.etfAutoTab = false; S.prevTab = null; }   // ETF 안에서 탭을 직접 고르면 자동 전환 기억 해제
+      S.preset = null; renderTabs(); render();
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
     function applyFilterClick(e) {
       var b = e.target.closest("[data-f]"); if (!b) return;
       var f = b.getAttribute("data-f");
       if (f.indexOf("asset:") === 0) {
-        S.assetMode = f.slice(6);
-        if (S.assetMode === "etf") S.tab = "all";   // ETF만 → 탭 제한 풀고 ETF 30종목 전체 보기
+        var am = f.slice(6);
+        if (am !== "all" && am !== "stock" && am !== "etf") return;
+        var wasMode = S.assetMode;
+        S.assetMode = am;
+        if (am === "etf") {
+          if (wasMode !== "etf") {
+            if (S.tab !== "all") { S.prevTab = S.tab; S.etfAutoTab = true; }
+            else { S.prevTab = null; S.etfAutoTab = false; }
+            S.tab = "all";   // ETF → 탭 제한 풀고 ETF 30종목 전체 보기
+          }
+        } else if (wasMode === "etf" && S.etfAutoTab && S.prevTab) {
+          S.tab = S.prevTab; S.prevTab = null; S.etfAutoTab = false;   // ETF를 벗어나면 보던 탭으로 복귀
+        }
+        saveAssetMode();
         S.preset = null;
         renderTabs(); render();
         return;
@@ -1525,6 +1549,7 @@
 
   function boot() {
     initHelpAttrs();
+    if (S.assetMode === "etf") S.tab = "all";   // 저장된 ETF 필터로 시작하면 ETF 30종목 전체가 바로 보이게
     bind();
     if (MINI) {
       if (window.initialData) {
