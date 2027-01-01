@@ -137,7 +137,8 @@ def state_of(line: pd.Series, sig: pd.Series, th: float) -> tuple:
             if L[i] > S[i] and L[i - 1] <= S[i - 1]:
                 crossed_recent = True
                 break
-    if crossed_recent:
+    # 최근 3봉 안 크로스라도 현재 봉이 이미 되돌아갔으면(L <= S, gap >= 0) 돌파 상태로 보지 않는다
+    if crossed_recent and gap < 0:
         st = CROSSED
     elif gap > 0 and np.isfinite(prev_gap) and gap < prev_gap and gap <= th:
         st = IMMINENT
@@ -172,6 +173,7 @@ def state_series(L, S, th):
     crossed = cross_up.copy()
     crossed[1:] |= cross_up[:-1]
     crossed[2:] |= cross_up[:-2]
+    crossed &= valid & (gap < 0)   # 현재 봉도 골든 상태(L > S)일 때만 돌파 상태 유지
     imminent = valid & (gap > 0) & np.isfinite(prev) & (gap < prev) & (gap <= th_arr)
     rising = valid & (gap < 0) & np.isfinite(prev) & (np.abs(gap) > np.abs(prev))
     out[crossed] = CROSSED
@@ -684,6 +686,24 @@ def r2(x, nd=2):
     return round(v, nd)
 
 
+def atr_rr(close, atr_raw, h60, h52):
+    """손절·목표·R:R — 반올림 전 원시값으로 계산한다.
+
+    표시용 2자리 반올림을 먼저 해 버리면 신고가 fallback(목표=종가+3ATR, 손절=종가−1.5ATR)의
+    R:R 이 1.99/2.01 로 갈려 rr>=2 가점(+1)이 반올림 오차로 붙었다 말았다 한다.
+    반환: (stop, target, rr) — stop·target 은 표시용 2자리, rr 은 원시값 비율의 2자리.
+    """
+    cands = [x for x in (h60, h52) if x is not None and np.isfinite(x) and x > close * 1.005]
+    atr = float(atr_raw) if (atr_raw is not None and np.isfinite(atr_raw)) else None
+    stop_raw = max(close - 1.5 * atr, 0.01) if atr is not None else None
+    target_raw = min(cands) if cands else (close + 3.0 * atr if atr is not None else None)
+    stop = round(stop_raw, 2) if stop_raw is not None else None
+    target = round(target_raw, 2) if target_raw is not None else None
+    rr = (round((target_raw - close) / max(close - stop_raw, 0.01), 2)
+          if (target_raw is not None and stop_raw is not None) else None)
+    return stop, target, rr
+
+
 def iround(x):
     """반올림(0.5는 0에서 먼 쪽) — 단계 게이지용."""
     if x is None or not np.isfinite(x):
@@ -925,11 +945,9 @@ def main():
             else:
                 ret12 = None
             atr14 = r2(ind["atr"].iloc[-1], 2)
-            stop = round(max(close - 1.5 * atr14, 0.01), 2) if atr14 is not None else None
             h60 = float(hs.iloc[-60:].max()) if len(hs) else None
-            cands = [x for x in (h60, h52) if x is not None and np.isfinite(x) and x > close * 1.005]
-            target = round(min(cands), 2) if cands else (round(close + 3.0 * atr14, 2) if atr14 is not None else None)
-            rr = round((target - close) / max(close - stop, 0.01), 2) if (target is not None and stop is not None) else None
+            atr_raw = ind["atr"].iloc[-1] if atr14 is not None else None
+            stop, target, rr = atr_rr(close, atr_raw, h60, h52)
             overheat = 1 if ((ind["k"].iloc[-1] >= 80) or (ind["rsi"].iloc[-1] >= 70)) else 0
             vprev20 = float(vs.iloc[-21:-1].mean()) if len(vs) >= 21 else 0.0
             vlast = float(vs.iloc[-1]) if len(vs) else 0.0
@@ -1230,7 +1248,7 @@ def main():
             "criteria": {
                 "sto_gap": TH_STO, "rsi_gap": TH_RSI, "adx_gap": TH_ADX,
                 "macd_gap": "max(주가×0.4%, 최근 20봉 MACD 표준편차×0.5)",
-                "crossed_window": "최근 3봉 내 골든크로스",
+                "crossed_window": "최근 3봉 내 골든크로스(현재 봉도 L>S 유지)",
                 "near_pct": 5,
                 "gauge_scale": {"ma": "1칸=1%", "adx": "1칸=2pt", "sto": "1칸=1.5pt", "rsi": "1칸=1pt",
                                 "macd": "(MACD−Signal)÷max(주가×0.4%, 최근20봉 MACD 표준편차×0.5)×10칸"},
